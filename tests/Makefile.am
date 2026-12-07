@@ -18,7 +18,10 @@
 ##
 ## $Id: Makefile.am,v 1.2 2009/11/20 13:12:23 steveu Exp $
 
-AM_CFLAGS = $(COMP_VENDOR_CFLAGS)
+# The library is built with -ffast-math, which lets the compiler assume no
+# NaN or infinity exists and fold isfinite()/isnan()/isinf() to constants.
+# Test code must be able to detect them, so keep them meaningful here.
+AM_CFLAGS = $(COMP_VENDOR_CFLAGS) -fno-finite-math-only
 AM_LDFLAGS = $(COMP_VENDOR_LDFLAGS)
 AM_CPPFLAGS = -I$(top_builddir)/src -I$(top_srcdir)/src
 
