@@ -217,6 +217,7 @@ BV_DECLARE(int) bv32_encode(bv32_encode_state_t *cs,
 
 BV_DECLARE(int) bv32_encode_release(bv32_encode_state_t *s)
 {
+    (void) s;
     return 0;
 }
 /*- End of function --------------------------------------------------------*/

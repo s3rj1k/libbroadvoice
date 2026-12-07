@@ -71,12 +71,12 @@ Float bv32_gaindec(Float *lgq,
     }
 
     /* LOOK UP FROM lgclimit() TABLE THE MAXIMUM LOG GAIN CHANGE ALLOWED */
-    i = (int) ((prevlg[0] - level - LGLB) * 0.5F); /* get column index */
+    i = (int) ((prevlg[0] - level - LGLB) * 0.5); /* get column index */
     if (i >= NGB)
         i = NGB - 1;
     else if (i < 0)
         i = 0;
-    n = (int) ((prevlg[0] - prevlg[1] - GCLB) * 0.5F);  /* get row index */
+    n = (int) ((prevlg[0] - prevlg[1] - GCLB) * 0.5);  /* get row index */
     if (n >= NGCB)
         n = NGCB - 1;
     else if (n < 0)
@@ -106,7 +106,7 @@ Float bv32_gaindec(Float *lgq,
     prevlg[0] = *lgq;
 
     /* CONVERT QUANTIZED LOG-GAIN TO LINEAR DOMAIN */
-    gainq = pow(2.0F, 0.5F * *lgq);
+    gainq = pow(2.0, 0.5 * *lgq);
 
     return gainq;
 }

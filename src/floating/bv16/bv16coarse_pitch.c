@@ -109,7 +109,7 @@ int coarsepitch(
     }
     energy[M1 - 1] = s;
     cor[M1 - 1] = t;
-    if (t > 0.0F)
+    if (t > 0.0)
         cor2[M1 - 1] = t*t;
     else
         cor2[M1 - 1] = -t*t;
@@ -126,7 +126,7 @@ int coarsepitch(
         for (j = 0;  j < (LXD - MAXPPD1);  j++)
             t += (*fp0++)*(*fp1++);
         cor[i] = t;
-        if (t > 0.0F)
+        if (t > 0.0)
             cor2[i] = t*t;
         else
             cor2[i] = -t*t;
@@ -169,8 +169,8 @@ int coarsepitch(
            energy[] CORRESPONDING TO INTERPOLATED PEAK OF cor2[]/energy[] */
         /* first calculate coefficients of y(x)=ax^2+bx+c; */
         n = idx[i];
-        a = 0.5F*(cor[n + 1] + cor[n - 1]) - cor[n];
-        b = 0.5F*(cor[n + 1] - cor[n - 1]);
+        a = 0.5*(cor[n + 1] + cor[n - 1]) - cor[n];
+        b = 0.5*(cor[n + 1] - cor[n - 1]);
         c = cor[n];
 
         /* INITIALIZE VARIABLES BEFORE SEARCHING FOR INTERPOLATED PEAK */
@@ -183,7 +183,7 @@ int coarsepitch(
            DO THE SEARCH IN THE APPROPRIATE RANGE */
         if (cor2[n + 1]*energy[n - 1] > cor2[n - 1]*energy[n + 1])   /* if right side */
         {
-            deltae = (energy[n + 1] - eni)*INVDECF; /*increment for linear interp.*/
+            deltae = (energy[n + 1] - eni)*(Float) INVDECF; /*increment for linear interp.*/
             for (k = 0;  k < HDECF;  k++)
             {
                 ci = a*bv16_x2[k] + b*bv16_x[k] + c; /* quadratically interpolated cor[] */
@@ -198,7 +198,7 @@ int coarsepitch(
         }
         else      /* if interpolated peak is on the left side */
         {
-            deltae=(energy[n-1] - eni) * INVDECF; /*increment for linear interp.*/
+            deltae=(energy[n-1] - eni) *(Float) INVDECF; /*increment for linear interp.*/
             for (k = 0; k < HDECF; k++)
             {
                 ci = a*bv16_x2[k] - b*bv16_x[k] + c;
@@ -269,7 +269,7 @@ int coarsepitch(
             flag = 1;
             j = i + 1;
             k = 0;
-            s = 2.0F*plag[i]; /* initialize t to twice the current lag */
+            s = 2.0F*(float) plag[i]; /* initialize t to twice the current lag */
             while (s <= mplth*DECF)   /* loop thru all multiple lag <= mplth */
             {
                 mpflag = 0;   /* initialize multiple pitch flag to 0 */
@@ -337,7 +337,7 @@ int coarsepitch(
                     return plag[im];
                 for (k = 2;  k <= 5; k++)   /* check if current candidate pitch */
                 {
-                    s = plag[imax]/(float)(k); /* is a sub-multiple of */
+                    s = (float) plag[imax]/(float)(k); /* is a sub-multiple of */
                     a = SMDTH1*s;             /* the time lag of */
                     b = SMDTH2*s;             /* the global maximum peak */
                     if (plag[im] > a  &&  plag[im] < b)       /* if so, */

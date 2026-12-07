@@ -58,17 +58,17 @@ int bv32_bitpack(uint8_t *PackedStream, struct BV32_Bit_Stream *BitStruct)
 
     stream = PackedStream;
     bitstream_init(&bs);
-    bitstream_put(&bs, &stream, BitStruct->lspidx[0], 7);
-    bitstream_put(&bs, &stream, BitStruct->lspidx[1], 5);
-    bitstream_put(&bs, &stream, BitStruct->lspidx[2], 5);
-    bitstream_put(&bs, &stream, BitStruct->ppidx, 8);
-    bitstream_put(&bs, &stream, BitStruct->bqidx, 5);
-    bitstream_put(&bs, &stream, BitStruct->gidx[0], 5);
-    bitstream_put(&bs, &stream, BitStruct->gidx[1], 5);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->lspidx[0], 7);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->lspidx[1], 5);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->lspidx[2], 5);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->ppidx, 8);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->bqidx, 5);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->gidx[0], 5);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->gidx[1], 5);
     for (i = 0;  i < 20;  i++)
-        bitstream_put(&bs, &stream, BitStruct->qvidx[i], 6);
+        bitstream_put(&bs, &stream, (uint32_t) BitStruct->qvidx[i], 6);
     bitstream_flush(&bs, &stream);
-    return stream - PackedStream;
+    return (int) (stream - PackedStream);
 }
 
 void bv32_bitunpack(const uint8_t *PackedStream, struct BV32_Bit_Stream *BitStruct)

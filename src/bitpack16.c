@@ -57,16 +57,16 @@ int bv16_bitpack(uint8_t *PackedStream, struct BV16_Bit_Stream *BitStruct)
 
     stream = PackedStream;
     bitstream_init(&bs);
-    bitstream_put(&bs, &stream, BitStruct->lspidx[0], 7);
-    bitstream_put(&bs, &stream, BitStruct->lspidx[1], 7);
-    bitstream_put(&bs, &stream, BitStruct->ppidx, 7);
-    bitstream_put(&bs, &stream, BitStruct->bqidx, 5);
-    bitstream_put(&bs, &stream, BitStruct->gidx, 4);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->lspidx[0], 7);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->lspidx[1], 7);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->ppidx, 7);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->bqidx, 5);
+    bitstream_put(&bs, &stream, (uint32_t) BitStruct->gidx, 4);
     
     for (i = 0;  i < 10;  i++)
-        bitstream_put(&bs, &stream, BitStruct->qvidx[i], 5);
+        bitstream_put(&bs, &stream, (uint32_t) BitStruct->qvidx[i], 5);
     bitstream_flush(&bs, &stream);
-    return stream - PackedStream;
+    return (int) (stream - PackedStream);
 }
 
 void bv16_bitunpack(const uint8_t *PackedStream, struct BV16_Bit_Stream *BitStruct)

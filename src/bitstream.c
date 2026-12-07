@@ -39,7 +39,7 @@
 void bitstream_put(bitstream_state_t *s, uint8_t **c, uint32_t value, int bits)
 {
     if (bits < 32)
-        value &= ((1 << bits) - 1);
+        value &= (uint32_t) ((1 << bits) - 1);
     if (bits > 24)
     {
         /* We can't deal with this many bits in one go. Split up the operation */
@@ -85,7 +85,7 @@ uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits)
             s->residue += 8;
         }
         s->residue -= bits;
-        x |= (s->bitstream >> s->residue) & ((1 << bits) - 1);
+        x |= (s->bitstream >> s->residue) & (uint32_t) ((1 << bits) - 1);
     }
     else
     {
@@ -95,7 +95,7 @@ uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits)
             s->residue += 8;
         }
         s->residue -= bits;
-        x = (s->bitstream >> s->residue) & ((1 << bits) - 1);
+        x = (s->bitstream >> s->residue) & (uint32_t) ((1 << bits) - 1);
     }
     return x;
 }

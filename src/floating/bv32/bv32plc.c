@@ -52,6 +52,8 @@ BV_DECLARE(int) bv32_fillin(bv32_decode_state_t *ds, int16_t amp[], int len)
     Float xq[SFRSZ];
     Float d[LTMOFF + FRSZ];	/* long-term synthesis filter memory */
 
+    (void) len;   /* always produces exactly one frame */
+
     /************************************************************/
     /*                 Copy decoder state memory                */
     /************************************************************/
@@ -70,7 +72,7 @@ BV_DECLARE(int) bv32_fillin(bv32_decode_state_t *ds, int16_t amp[], int len)
         E = 0.0;
         for (n = 0;  n < SFRSZ;  n++)
         {
-            ds->idum = 1664525L*ds->idum + 1013904223L;
+            ds->idum = (uint32_t) (1664525L*ds->idum + 1013904223L);
             r[n] = (Float)(ds->idum >> 16) - 32767.0;
             E += r[n] * r[n];
         }

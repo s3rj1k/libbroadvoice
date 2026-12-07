@@ -72,15 +72,15 @@ void lspquan(Float *lspq,
     /* Calculate the weights for weighted mean-square error distortion */
     for (i = 0;  i < LPCO - 1;  i++)
         d[i] = lsp[i + 1] - lsp[i];       /* LSP difference vector */
-    w[0] = 1.0F/d[0];
+    w[0] = 1.0/d[0];
     for (i = 1;  i < LPCO - 1;  i++)
     {
         if (d[i] < d[i-1])
-            w[i] = 1.0F/d[i];
+            w[i] = 1.0/d[i];
         else
-            w[i] = 1.0F/d[i - 1];
+            w[i] = 1.0/d[i - 1];
     }
-    w[LPCO - 1] = 1.0F/d[LPCO - 2];
+    w[LPCO - 1] = 1.0/d[LPCO - 2];
 
     /* Calculate estimated (ma-predicted) lsp vector */
     fp3 = bv16_lspp;
@@ -260,5 +260,5 @@ void svqwmse(Float *xq,         /* VQ output vector (quantized version of input 
     for (k = 0;  k < vdim;  k++)
         xq[k] = (double) sign*(*fp1++);
     if (sign < 0)
-        *idx = (2*cbsz - 1) - (*idx);
+        *idx = (int16_t) ((2*cbsz - 1) - (*idx));
 }
