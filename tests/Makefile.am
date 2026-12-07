@@ -43,7 +43,7 @@ bv32_tests_LDADD = $(top_builddir)/src/libbroadvoice.la
 check_PROGRAMS = test_broadvoice
 TESTS = test_broadvoice
 
-test_broadvoice_SOURCES = test_broadvoice.c test_bitstream.c test_faults.c test_filters.c g192_bit_stream.c
+test_broadvoice_SOURCES = test_broadvoice.c test_bitstream.c test_faults.c test_filters.c test_lspquan.c g192_bit_stream.c
 test_broadvoice_CPPFLAGS = $(AM_CPPFLAGS) \
                            -I$(top_srcdir)/src/floating/common \
                            -DTEST_DATA_DIR="\"$(abs_top_srcdir)/test-data/broadcom/$(BROADVOICE_VECTORS_FOR_TESTS)\""
