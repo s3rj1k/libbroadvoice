@@ -28,7 +28,7 @@ noinst_HEADERS = g192_bit_stream.h \
                  timing.h
 
 # Manual encode/decode command line tools
-noinst_PROGRAMS = broadvoice_tests bv16_tests bv32_tests
+noinst_PROGRAMS = broadvoice_tests bv16_tests bv32_tests bvtool
 
 broadvoice_tests_SOURCES = broadvoice_tests.c g192_bit_stream.c
 broadvoice_tests_LDADD = $(top_builddir)/src/libbroadvoice.la
@@ -39,9 +39,17 @@ bv16_tests_LDADD = $(top_builddir)/src/libbroadvoice.la
 bv32_tests_SOURCES = bv32_tests.c g192_bit_stream.c
 bv32_tests_LDADD = $(top_builddir)/src/libbroadvoice.la
 
+# Signal generator and encoder/decoder exposing every public codec setting
+bvtool_SOURCES = bvtool.c g192_bit_stream.c
+bvtool_LDADD = $(top_builddir)/src/libbroadvoice.la -lm
+
 # Criterion test suite, run with "make check"
 check_PROGRAMS = test_broadvoice
-TESTS = test_broadvoice
+TESTS = test_broadvoice bvtool_tests.sh
+EXTRA_DIST = bvtool_tests.sh
+AM_TESTS_ENVIRONMENT = BVTOOL=./bvtool$(EXEEXT); \
+                       TEST_DATA_DIR="$(abs_top_srcdir)/test-data/broadcom/$(BROADVOICE_VECTORS_FOR_TESTS)"; \
+                       export BVTOOL TEST_DATA_DIR;
 
 test_broadvoice_SOURCES = test_broadvoice.c test_bitstream.c test_faults.c test_filters.c test_lspquan.c g192_bit_stream.c
 test_broadvoice_CPPFLAGS = $(AM_CPPFLAGS) \
