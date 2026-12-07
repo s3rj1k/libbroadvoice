@@ -13,9 +13,15 @@ export DH_VERBOSE=1
 %:
 	dh $@
 
+# Build the Criterion test suite (run by dh_auto_test via "make check")
+# unless tests are disabled with DEB_BUILD_OPTIONS/DEB_BUILD_PROFILES=nocheck.
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS) $(DEB_BUILD_PROFILES)))
+TESTS_FLAG = --enable-tests
+endif
+
 override_dh_auto_configure:
 	./autogen.sh
-	./configure --prefix=/usr --disable-doc --enable-static --enable-shared
+	./configure --prefix=/usr --disable-doc --enable-static --enable-shared $(TESTS_FLAG)
 
 # setting mangled package version
 #override_dh_gencontrol:

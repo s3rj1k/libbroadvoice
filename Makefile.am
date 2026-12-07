@@ -79,3 +79,44 @@ bump.rpm.release: broadvoice.spec
 	sed 's/^Release: .*/Release: '$$RELEASE'/' \
 		<broadvoice.spec >broadvoice.spec.new; \
 	mv broadvoice.spec.new broadvoice.spec
+
+# Broadcom reference vectors used by the conformance tests in "make check".
+# They are not part of the source tree; this downloads and unpacks them into
+# $(top_srcdir)/test-data.
+TEST_DATA_URL = https://files.freeswitch.org/broadvoice/test-data.tar.gz
+TEST_DATA_SHA256 = 322f72faaf33250887a937f0ce3e968ea4adcf433d4a79db11543fdbc7e82c96
+
+fetch-test-data:
+	rm -f test-data.tar.gz.tmp
+	curl -fsSL -o test-data.tar.gz.tmp $(TEST_DATA_URL)
+	echo "$(TEST_DATA_SHA256)  test-data.tar.gz.tmp" | sha256sum -c -
+	tar -xzf test-data.tar.gz.tmp -C $(top_srcdir) \
+		--exclude='.svn' --exclude='Makefile*' \
+		test-data/broadcom test-data/local
+	rm -f test-data.tar.gz.tmp
+
+.PHONY: fetch-test-data
+
+# Code coverage report for the library, generated from "make check".
+# Requires ./configure --enable-coverage and gcovr. The HTML report is
+# written to coverage/index.html.
+coverage:
+	@if test -z "$(GCOVR)"; then \
+		echo "gcovr not found; install gcovr and re-run configure with --enable-coverage"; \
+		exit 1; \
+	fi
+	find $(top_builddir) -name '*.gcda' -delete
+	$(MAKE) $(AM_MAKEFLAGS) check
+	$(MKDIR_P) coverage
+	$(GCOVR) --root $(abs_top_srcdir) --filter '$(abs_top_srcdir)/src/' \
+		--txt --txt-summary \
+		--html-details coverage/index.html \
+		$(abs_top_builddir)
+
+coverage-clean:
+	rm -rf coverage
+	find $(top_builddir) -name '*.gcda' -delete
+
+clean-local: coverage-clean
+
+.PHONY: coverage coverage-clean

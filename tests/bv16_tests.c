@@ -130,8 +130,8 @@ int main(int argc, char **argv)
 
     frame = 0;
     /* Read for the 1st bad frame */
-    if (fbdi != NULL)
-        fscanf(fbdi, "%d", &next_bad_frame);
+    if (fbdi != NULL  &&  fscanf(fbdi, "%d", &next_bad_frame) != 1)
+        next_bad_frame = -1;
 
     for (;;)
     {
@@ -140,7 +140,7 @@ int main(int argc, char **argv)
         /* Read one speech frame */
         if (enc == 1)
         {
-            nread = fread(x, sizeof(int16_t), BV16_FRAME_LEN, fi);
+            nread = (int) fread(x, sizeof(int16_t), BV16_FRAME_LEN, fi);
             if (nread <= 0)
                 break;
             for (i = nread;  i < BV16_FRAME_LEN;  i++)
@@ -156,7 +156,8 @@ int main(int argc, char **argv)
                 break;
             if (frame == next_bad_frame)
             {
-                fscanf(fbdi, "%d", &next_bad_frame);
+                if (fscanf(fbdi, "%d", &next_bad_frame) != 1)
+                    next_bad_frame = -1;    /* no more bad frames */
                 bfi = 1;
             }
 
@@ -164,7 +165,7 @@ int main(int argc, char **argv)
                 len = bv16_fillin(ds, x, BV16_FRAME_LEN);
             else
                 len = bv16_decode(ds, x, PackedStream, 10);
-            fwrite(x, sizeof(int16_t), len, fo);
+            fwrite(x, sizeof(int16_t), (size_t) len, fo);
         }
     }
 

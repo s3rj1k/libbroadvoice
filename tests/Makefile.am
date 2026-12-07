@@ -20,21 +20,45 @@
 
 AM_CFLAGS = $(COMP_VENDOR_CFLAGS)
 AM_LDFLAGS = $(COMP_VENDOR_LDFLAGS)
-
-LIBS += $(TESTLIBS)
-
-EXTRA_DIST = regression_tests.sh.in
+AM_CPPFLAGS = -I$(top_builddir)/src -I$(top_srcdir)/src
 
 MAINTAINERCLEANFILES = Makefile.in
 
-INCLUDES = -I$(top_builddir)/src -DDATADIR="\"$(pkgdatadir)\""
+noinst_HEADERS = g192_bit_stream.h \
+                 timing.h
 
-LIBDIR = -L$(top_builddir)/src
-
-noinst_PROGRAMS = broadvoice_tests
-
-noinst_HEADERS =  g192_bit_stream.h \
-                  timing.h
+# Manual encode/decode command line tools
+noinst_PROGRAMS = broadvoice_tests bv16_tests bv32_tests
 
 broadvoice_tests_SOURCES = broadvoice_tests.c g192_bit_stream.c
-broadvoice_tests_LDADD = $(LIBDIR) -lbroadvoice
+broadvoice_tests_LDADD = $(top_builddir)/src/libbroadvoice.la
+
+bv16_tests_SOURCES = bv16_tests.c g192_bit_stream.c
+bv16_tests_LDADD = $(top_builddir)/src/libbroadvoice.la
+
+bv32_tests_SOURCES = bv32_tests.c g192_bit_stream.c
+bv32_tests_LDADD = $(top_builddir)/src/libbroadvoice.la
+
+# Criterion test suite, run with "make check"
+check_PROGRAMS = test_broadvoice
+TESTS = test_broadvoice
+
+test_broadvoice_SOURCES = test_broadvoice.c test_bitstream.c test_faults.c test_filters.c g192_bit_stream.c
+test_broadvoice_CPPFLAGS = $(AM_CPPFLAGS) \
+                           -I$(top_srcdir)/src/floating/common \
+                           -DTEST_DATA_DIR="\"$(abs_top_srcdir)/test-data/broadcom/$(BROADVOICE_VECTORS_FOR_TESTS)\""
+test_broadvoice_CFLAGS = $(AM_CFLAGS) $(CRITERION_CFLAGS)
+test_broadvoice_LDADD = $(top_builddir)/src/libbroadvoice.la $(CRITERION_LIBS) -lm
+
+# Tests that replace library tables by symbol interposition. This only works
+# against a shared libbroadvoice, and affects the whole process, so it is a
+# separate program.
+if COND_SHARED
+check_PROGRAMS += test_interpose
+TESTS += test_interpose
+endif
+
+test_interpose_SOURCES = test_interpose.c
+test_interpose_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/src/floating/common
+test_interpose_CFLAGS = $(AM_CFLAGS) $(CRITERION_CFLAGS)
+test_interpose_LDADD = $(top_builddir)/src/libbroadvoice.la $(CRITERION_LIBS) -ldl

@@ -32,7 +32,6 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
-#include <audiofile.h>
 
 #include "g192_bit_stream.h"
 
@@ -74,12 +73,12 @@ void itu_codec_bitstream_write(const uint8_t out_data[],
     number_of_bytes = (number_of_bits + 7)/8;
     if (mode == ITU_CODEC_BITSTREAM_PACKED)
     {
-        fwrite(out_data, 1, number_of_bytes, fp_bitstream);
+        fwrite(out_data, 1, (size_t) number_of_bytes, fp_bitstream);
         return;
     }
     j = 0;
     out_array[j++] = G192_FRAME_SYNC_1;
-    out_array[j++] = number_of_bits;
+    out_array[j++] = (int16_t) number_of_bits;
     for (i = 0;  i < number_of_bytes;  i++)
     {
         packed_word = out_data[i];
@@ -87,7 +86,7 @@ void itu_codec_bitstream_write(const uint8_t out_data[],
             out_array[j++] = ((packed_word >> bit_count) & 1)  ?  G192_HARD_ONE  :  G192_HARD_ZERO;
     }   
 
-    fwrite(out_array, sizeof(int16_t), number_of_bits + 2, fp_bitstream);
+    fwrite(out_array, sizeof(int16_t), (size_t) (number_of_bits + 2), fp_bitstream);
 }
 /*- End of function --------------------------------------------------------*/
 
@@ -109,9 +108,9 @@ int itu_codec_bitstream_read(uint8_t in_data[],
 
     *frame_error_flag = 0;
     if (mode == ITU_CODEC_BITSTREAM_PACKED)
-        return fread(in_data, 1, number_of_bits/8, fp_bitstream)*8;
+        return (int) fread(in_data, 1, (size_t) (number_of_bits/8), fp_bitstream)*8;
 
-    nsamp = fread(in_array, sizeof(int16_t), 2, fp_bitstream);
+    nsamp = (int) fread(in_array, sizeof(int16_t), 2, fp_bitstream);
     if (nsamp < 2)
         return -1;
     if (in_array[0] < G192_FRAME_ERASURE  ||  in_array[0] > G192_FRAME_SYNC_15)
@@ -126,7 +125,7 @@ int itu_codec_bitstream_read(uint8_t in_data[],
         *frame_error_flag = 1;
         return 0;
     }
-    nsamp = fread(in_array, sizeof(int16_t), len, fp_bitstream);
+    nsamp = (int) fread(in_array, sizeof(int16_t), (size_t) len, fp_bitstream);
     if (nsamp != len)
     {
         *frame_error_flag = 1;
@@ -156,7 +155,7 @@ int itu_codec_bitstream_read(uint8_t in_data[],
             }
             bit_pos--;
         }
-        in_data[i] = packed_word;
+        in_data[i] = (uint8_t) packed_word;
     }
     if (erased_frame)
         *frame_error_flag = 1;
