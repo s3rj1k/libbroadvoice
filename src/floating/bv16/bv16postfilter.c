@@ -134,7 +134,11 @@ void postfilter(Float *s,     /* input : quantized speech signal         */
         e[n] = s[XQOFF + n] + b[1]*s[XQOFF + n - ppnew];
         Rxf += e[n]*e[n];
     }
-    if (Rx0 == 0.0  ||  Rxf == 0.0)
+    /* Rx0 == 0 implies Rxf == 0, and Rxf cannot be 0 otherwise (a non-zero
+       pitch tap needs positive correlation, so e[] cannot cancel), so the
+       "Rxf == 0" branch is never taken alone. Branches excluded from
+       coverage; the check is kept as a division guard. */
+    if (Rx0 == 0.0  ||  Rxf == 0.0)     /* LCOV_EXCL_BR_LINE */
         gain = 1.0;
     else
         gain = sqrt(Rx0/Rxf);
