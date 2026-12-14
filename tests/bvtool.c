@@ -67,6 +67,14 @@ typedef enum
 
 static const char *signal_names[] = {"silence", "sine", "sweep", "noise", "square", "impulses", "voiced", NULL};
 
+/* How the codec state is obtained */
+enum
+{
+    STATE_ALLOC,                /* xxx_init(NULL): the library allocates */
+    STATE_NEW,                  /* xxx_new(): the library allocates */
+    STATE_CALLER                /* xxx_init(&storage): the caller provides storage */
+};
+
 typedef struct
 {
     /* gen */
@@ -81,7 +89,7 @@ typedef struct
     int codec;                  /* 16 or 32 */
     int format;                 /* ITU_CODEC_BITSTREAM_G192 or ITU_CODEC_BITSTREAM_PACKED */
     int frames_per_call;
-    int caller_state;           /* 0 = library allocates, 1 = caller provides storage */
+    int state;                  /* STATE_ALLOC, STATE_NEW or STATE_CALLER */
     /* frame loss: encode writes G.192 erasure frames, decode conceals */
     const char *loss_list;
     int loss_every;
@@ -121,8 +129,9 @@ static void usage(FILE *fp)
         "  -b, --format g192|packed  bitstream format (default g192)\n"
         "  -k, --frames-per-call N samples/bytes passed per library call, in frames\n"
         "                          (1-%d, default 1)\n"
-        "      --caller-state      use caller-provided state storage instead of\n"
-        "                          letting the library allocate it\n"
+        "      --state alloc|new|caller  how to get the codec state: init(NULL)\n"
+        "                          (default), new(), or init() on caller storage\n"
+        "      --caller-state      same as --state caller\n"
         "\n"
         "frame loss (encode: write G.192 erasure frames; decode: conceal with fillin):\n"
         "  -l, --loss LIST         lose these 1-based frames, e.g. 5,9,20-25\n"
@@ -339,22 +348,26 @@ static void codec_open(codec_t *c, const options_t *o, int encode)
 {
     memset(c, 0, sizeof(*c));
     c->codec = o->codec;
-    c->caller_state = o->caller_state;
+    c->caller_state = (o->state == STATE_CALLER);
     c->frame_len = (o->codec == 16)  ?  BV16_FRAME_LEN  :  BV32_FRAME_LEN;
     c->frame_bytes = (o->codec == 16)  ?  10  :  20;
     if (o->codec == 16)
     {
         if (encode)
-            c->enc = bv16_encode_init(o->caller_state  ?  &c->enc16_storage  :  NULL);
+            c->enc = (o->state == STATE_NEW)  ?  bv16_encode_new()
+                   :  bv16_encode_init((o->state == STATE_CALLER)  ?  &c->enc16_storage  :  NULL);
         else
-            c->dec = bv16_decode_init(o->caller_state  ?  &c->dec16_storage  :  NULL);
+            c->dec = (o->state == STATE_NEW)  ?  bv16_decode_new()
+                   :  bv16_decode_init((o->state == STATE_CALLER)  ?  &c->dec16_storage  :  NULL);
     }
     else
     {
         if (encode)
-            c->enc = bv32_encode_init(o->caller_state  ?  &c->enc32_storage  :  NULL);
+            c->enc = (o->state == STATE_NEW)  ?  bv32_encode_new()
+                   :  bv32_encode_init((o->state == STATE_CALLER)  ?  &c->enc32_storage  :  NULL);
         else
-            c->dec = bv32_decode_init(o->caller_state  ?  &c->dec32_storage  :  NULL);
+            c->dec = (o->state == STATE_NEW)  ?  bv32_decode_new()
+                   :  bv32_decode_init((o->state == STATE_CALLER)  ?  &c->dec32_storage  :  NULL);
     }
     if ((encode  &&  c->enc == NULL)  ||  (!encode  &&  c->dec == NULL))
         die("codec initialisation failed", NULL);
@@ -678,6 +691,7 @@ int main(int argc, char *argv[])
         {"format", required_argument, NULL, 'b'},
         {"frames-per-call", required_argument, NULL, 'k'},
         {"caller-state", no_argument, NULL, 'C'},
+        {"state", required_argument, NULL, 1000},
         {"loss", required_argument, NULL, 'l'},
         {"loss-every", required_argument, NULL, 'e'},
         {"loss-rate", required_argument, NULL, 'p'},
@@ -778,7 +792,17 @@ int main(int argc, char *argv[])
                 die("--frames-per-call out of range", optarg);
             break;
         case 'C':
-            o.caller_state = 1;
+            o.state = STATE_CALLER;
+            break;
+        case 1000:
+            if (strcmp(optarg, "alloc") == 0)
+                o.state = STATE_ALLOC;
+            else if (strcmp(optarg, "new") == 0)
+                o.state = STATE_NEW;
+            else if (strcmp(optarg, "caller") == 0)
+                o.state = STATE_CALLER;
+            else
+                die("--state must be alloc, new or caller", optarg);
             break;
         case 'l':
             check_loss_list(optarg);

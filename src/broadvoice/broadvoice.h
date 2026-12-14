@@ -62,6 +62,9 @@ extern "C"
 
 BV_DECLARE(bv16_encode_state_t *) bv16_encode_init(bv16_encode_state_t *s);
 
+/*! Allocate and initialise a state; release it with bv16_encode_free(). */
+BV_DECLARE(bv16_encode_state_t *) bv16_encode_new(void);
+
 BV_DECLARE(int) bv16_encode(bv16_encode_state_t *cs,
                             uint8_t *out,
                             const int16_t amp[],
@@ -73,6 +76,9 @@ BV_DECLARE(int) bv16_encode_free(bv16_encode_state_t *s);
 
     
 BV_DECLARE(bv16_decode_state_t *) bv16_decode_init(bv16_decode_state_t *s);
+
+/*! Allocate and initialise a state; release it with bv16_decode_free(). */
+BV_DECLARE(bv16_decode_state_t *) bv16_decode_new(void);
 
 BV_DECLARE(int) bv16_decode(bv16_decode_state_t *s,
                             int16_t amp[],
@@ -90,6 +96,9 @@ BV_DECLARE(int) bv16_decode_free(bv16_decode_state_t *s);
 
 BV_DECLARE(bv32_encode_state_t *) bv32_encode_init(bv32_encode_state_t *s);
 
+/*! Allocate and initialise a state; release it with bv32_encode_free(). */
+BV_DECLARE(bv32_encode_state_t *) bv32_encode_new(void);
+
 BV_DECLARE(int) bv32_encode(bv32_encode_state_t *s,
                             uint8_t *out,
                             const int16_t amp[],
@@ -101,6 +110,9 @@ BV_DECLARE(int) bv32_encode_free(bv32_encode_state_t *s);
 
 
 BV_DECLARE(bv32_decode_state_t *) bv32_decode_init(bv32_decode_state_t *s);
+
+/*! Allocate and initialise a state; release it with bv32_decode_free(). */
+BV_DECLARE(bv32_decode_state_t *) bv32_decode_new(void);
 
 BV_DECLARE(int) bv32_decode(bv32_decode_state_t *s,
                             int16_t amp[],

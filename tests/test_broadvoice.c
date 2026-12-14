@@ -258,6 +258,49 @@ RATE_TEST(fillin_produces_one_frame)
     codec_close(&c);
 }
 
+/* A state from xxx_new() must behave exactly like one from xxx_init(NULL) */
+RATE_TEST(new_matches_init_null)
+{
+    enum { FRAMES = 20 };
+    int16_t amp[FRAMES*MAX_FRAME_LEN];
+    int16_t out1[FRAMES*MAX_FRAME_LEN];
+    int16_t out2[FRAMES*MAX_FRAME_LEN];
+    uint8_t code1[FRAMES*MAX_FRAME_BYTES];
+    uint8_t code2[FRAMES*MAX_FRAME_BYTES];
+    codec_t c;
+    void *enc;
+    void *dec;
+    int len;
+    int n;
+
+    len = FRAMES*frame_len(*rate);
+    make_signal(amp, len, (*rate == 16000)  ?  8000  :  16000);
+    codec_open(&c, *rate);
+    if (*rate == 16000)
+    {
+        cr_assert_not_null(enc = bv16_encode_new());
+        cr_assert_not_null(dec = bv16_decode_new());
+        n = bv16_encode(enc, code2, amp, len);
+        cr_assert_eq(bv16_decode(dec, out2, code2, n), len);
+        bv16_encode_free(enc);
+        bv16_decode_free(dec);
+    }
+    else
+    {
+        cr_assert_not_null(enc = bv32_encode_new());
+        cr_assert_not_null(dec = bv32_decode_new());
+        n = bv32_encode(enc, code2, amp, len);
+        cr_assert_eq(bv32_decode(dec, out2, code2, n), len);
+        bv32_encode_free(enc);
+        bv32_decode_free(dec);
+    }
+    cr_assert_eq(codec_encode(&c, code1, amp, len), n);
+    cr_assert_eq(codec_decode(&c, out1, code1, n), len);
+    cr_assert_arr_eq(code1, code2, (size_t) n, "new() and init(NULL) states encode differently");
+    cr_assert_arr_eq(out1, out2, (size_t) len*sizeof(int16_t), "new() and init(NULL) states decode differently");
+    codec_close(&c);
+}
+
 /*- Behaviour tests --------------------------------------------------------*/
 
 RATE_TEST(encode_is_deterministic)

@@ -126,6 +126,20 @@ Test(faults, bv32_decode_init_out_of_memory)
     cr_assert(malloc_was_called(), "allocation did not go through the malloc hook");
 }
 
+Test(faults, new_out_of_memory)
+{
+    need_malloc_hook();
+    fail_next_malloc();
+    cr_assert_null(bv16_encode_new());
+    fail_next_malloc();
+    cr_assert_null(bv16_decode_new());
+    fail_next_malloc();
+    cr_assert_null(bv32_encode_new());
+    fail_next_malloc();
+    cr_assert_null(bv32_decode_new());
+    cr_assert(malloc_was_called(), "allocation did not go through the malloc hook");
+}
+
 /*- Levinson-Durbin recursion ----------------------------------------------*/
 
 /* An ill-conditioned autocorrelation must leave the previous frame's

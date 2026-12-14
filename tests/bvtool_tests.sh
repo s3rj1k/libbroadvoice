@@ -9,7 +9,7 @@
 # only in a public setting which must not change the result:
 #
 #   - frames passed per library call
-#   - caller-provided vs library-allocated state
+#   - state from init(NULL), new() or init() on caller storage
 #   - G.192 vs packed bitstream format
 #   - frame loss requested on decode vs G.192 erasure frames in the stream
 #   - repeat runs (determinism)
@@ -153,11 +153,13 @@ for codec in 16 32; do
             same "$W/$signal.ref.out" "$W/$signal.k$k.out" "BV$codec $signal: decode with $k frames per call"
         done
 
-        # Caller-provided state must not matter
-        run encode --codec $codec --caller-state "$in" "$W/$signal.cs.bit"
-        same "$W/$signal.ref.bit" "$W/$signal.cs.bit" "BV$codec $signal: encode with caller state"
-        run decode --codec $codec --caller-state "$W/$signal.ref.bit" "$W/$signal.cs.out"
-        same "$W/$signal.ref.out" "$W/$signal.cs.out" "BV$codec $signal: decode with caller state"
+        # How the state is obtained must not matter
+        for state in caller new; do
+            run encode --codec $codec --state $state "$in" "$W/$signal.$state.bit"
+            same "$W/$signal.ref.bit" "$W/$signal.$state.bit" "BV$codec $signal: encode with --state $state"
+            run decode --codec $codec --state $state "$W/$signal.ref.bit" "$W/$signal.$state.out"
+            same "$W/$signal.ref.out" "$W/$signal.$state.out" "BV$codec $signal: decode with --state $state"
+        done
 
         # Packed and G.192 carry the same bits
         run encode --codec $codec --format packed "$in" "$W/$signal.packed"

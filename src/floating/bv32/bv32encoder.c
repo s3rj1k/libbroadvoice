@@ -215,6 +215,18 @@ BV_DECLARE(int) bv32_encode(bv32_encode_state_t *cs,
 }
 /*- End of function --------------------------------------------------------*/
 
+BV_DECLARE(bv32_encode_state_t *) bv32_encode_new(void)
+{
+    bv32_encode_state_t *s;
+
+    s = (bv32_encode_state_t *) malloc(sizeof(*s));
+    if (s == NULL)
+        return NULL;
+    bv32_encode_init(s);
+    return s;
+}
+/*- End of function --------------------------------------------------------*/
+
 BV_DECLARE(int) bv32_encode_release(bv32_encode_state_t *s)
 {
     (void) s;

@@ -179,6 +179,18 @@ BV_DECLARE(int) bv32_decode(bv32_decode_state_t *ds,
 }
 /*- End of function --------------------------------------------------------*/
 
+BV_DECLARE(bv32_decode_state_t *) bv32_decode_new(void)
+{
+    bv32_decode_state_t *s;
+
+    s = (bv32_decode_state_t *) malloc(sizeof(*s));
+    if (s == NULL)
+        return NULL;
+    bv32_decode_init(s);
+    return s;
+}
+/*- End of function --------------------------------------------------------*/
+
 BV_DECLARE(int) bv32_decode_release(bv32_decode_state_t *s)
 {
     (void) s;

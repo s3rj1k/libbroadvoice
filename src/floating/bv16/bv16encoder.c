@@ -80,6 +80,18 @@ BV_DECLARE(bv16_encode_state_t *) bv16_encode_init(bv16_encode_state_t *s)
 }
 /*- End of function --------------------------------------------------------*/
 
+BV_DECLARE(bv16_encode_state_t *) bv16_encode_new(void)
+{
+    bv16_encode_state_t *s;
+
+    s = (bv16_encode_state_t *) malloc(sizeof(*s));
+    if (s == NULL)
+        return NULL;
+    bv16_encode_init(s);
+    return s;
+}
+/*- End of function --------------------------------------------------------*/
+
 BV_DECLARE(int) bv16_encode(bv16_encode_state_t *cs,
                             uint8_t *out,
                             const int16_t amp[],
