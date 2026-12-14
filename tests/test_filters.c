@@ -191,4 +191,23 @@ Test(filters, no_update_preserves_memory)
     azfilter(a, ORDER, &x[CHUNK], y2, CHUNK, mem_az, 1);
     assert_close(y1, y2, CHUNK, "azfilter update = 0 vs 1");
 }
+/* Filtering zero samples must leave the filter memory as it was */
+Test(filters, zero_length_keeps_memory)
+{
+    Float a[ORDER + 1];
+    Float x[1] = {0.0};
+    Float y[1] = {0.0};
+    Float mem_ap[ORDER];
+    Float mem_az[ORDER];
+    Float saved[ORDER];
+    int i;
+
+    make_coeffs(a);
+    for (i = 0;  i < ORDER;  i++)
+        saved[i] = mem_ap[i] = mem_az[i] = (Float) (i + 1);
+    apfilter(a, ORDER, x, y, 0, mem_ap, 1);
+    cr_assert_arr_eq(mem_ap, saved, sizeof(saved), "apfilter changed its memory when filtering 0 samples");
+    azfilter(a, ORDER, x, y, 0, mem_az, 1);
+    cr_assert_arr_eq(mem_az, saved, sizeof(saved), "azfilter changed its memory when filtering 0 samples");
+}
 /*- End of file ------------------------------------------------------------*/

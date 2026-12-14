@@ -47,14 +47,18 @@ void azfilter(
 {
     Float buf[MAXORDER + MAXDIM]; /* buffer for filter memory & signal */
     Float a0;
+    Float *fp0;
     Float *fp1;
     int i;
     int n;
 
     /* copy filter memory to beginning part of temporary buffer */
-    fp1 = &mem[m - 1];
+    fp0 = &mem[m - 1];
     for (i = 0;  i < m;  i++)
-        buf[i] = *fp1--;    /* this buffer is used to avoid memory shifts */
+        buf[i] = *fp0--;    /* this buffer is used to avoid memory shifts */
+
+    /* if lg == 0 the memory update below copies the memory back unchanged */
+    fp1 = &buf[m - 1];
 
     /* loop through every element of the current vector */
     for (n = 0;  n < lg;  n++)
