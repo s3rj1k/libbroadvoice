@@ -140,6 +140,7 @@ AC_TYPE_SIGNAL
 AC_ARG_ENABLE(doc,          [  --enable-doc         Build the documentation])
 AC_ARG_ENABLE(tests,        [  --enable-tests       Build the test programs])
 AC_ARG_ENABLE(coverage,     [  --enable-coverage    Build with gcov code coverage instrumentation])
+AC_ARG_ENABLE(werror,       [  --enable-werror      Treat compiler warnings as errors])
 AC_ARG_ENABLE(mmx,          [  --enable-mmx         Enable MMX support])
 AC_ARG_ENABLE(sse,          [  --enable-sse         Enable SSE support])
 AC_ARG_ENABLE(sse2,         [  --enable-sse2        Enable SSE2 support])
@@ -259,6 +260,12 @@ AX_CHECK_EXPORT_CAPABILITY([$host],
 case "${ax_cv_c_compiler_vendor}" in
 gnu)
     COMP_VENDOR_CFLAGS="-std=gnu99 -ffast-math -Wall -Wunused-variable -Wwrite-strings -Wstrict-prototypes -Wmissing-prototypes"
+    # Strict warnings. -Wfloat-equal is deliberately not enabled: the DSP
+    # code relies on intentional exact comparisons such as "x == 0.0".
+    COMP_VENDOR_CFLAGS="$COMP_VENDOR_CFLAGS -Wextra -Wshadow -Wformat=2 -Wpointer-arith -Wcast-qual -Wundef -Wconversion -Wsign-conversion -Wdouble-promotion"
+    if test "$enable_werror" = "yes" ; then
+        COMP_VENDOR_CFLAGS="$COMP_VENDOR_CFLAGS -Werror"
+    fi
     if test "$enable_sse5" = "yes" ; then
         COMP_VENDOR_CFLAGS="-msse5 $COMP_VENDOR_CFLAGS"
     fi

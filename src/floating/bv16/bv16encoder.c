@@ -217,6 +217,7 @@ BV_DECLARE(int) bv16_encode(bv16_encode_state_t *cs,
 
 BV_DECLARE(int) bv16_encode_release(bv16_encode_state_t *s)
 {
+    (void) s;
     return 0;
 }
 /*- End of function --------------------------------------------------------*/

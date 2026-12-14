@@ -183,7 +183,7 @@ void bv32_excquan(Float *qv,     /* output quantized excitation signal vector */
         }
 
         /* THE BEST CODEVECTOR HAS BEEN FOUND; ASSIGN VQ CODEBOOK INDEX */
-        if (sign == 1.0F)
+        if (sign == 1.0)
             idx[iv++] = (int16_t) jmin;
         else
             idx[iv++] = (int16_t) (jmin + CBSZ); /* MSB of index is sign bit */

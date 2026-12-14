@@ -65,7 +65,7 @@ int gainquan(Float *gainq,
     for (i = 0; i < LGPECBSZ; i++)
     {
         d = lgpe - bv16_lgpecb[*p_gidx++];
-        if (d < 0.0F)
+        if (d < 0.0)
             d = -d;
         if (d < dmin)
         {
@@ -78,7 +78,7 @@ int gainquan(Float *gainq,
     *gainq = bv16_lgpecb[bv16_idxord[gidx]] + elg;
 
     /* look up from lgclimit() table the maximum log gain change allowed */
-    i = (int) ((prevlg[0] - level - LGLB)*0.5F); /* get column index */
+    i = (int) ((prevlg[0] - level - LGLB)*0.5); /* get column index */
     if (i >= NGB)
     {
         i = NGB - 1;
@@ -87,7 +87,7 @@ int gainquan(Float *gainq,
     {
         i = 0;
     }
-    n = (int) ((prevlg[0] - prevlg[1] - LGCLB) * 0.5F);  /* get row index */
+    n = (int) ((prevlg[0] - prevlg[1] - LGCLB) * 0.5);  /* get row index */
     if (n >= NGCB)
     {
         n = NGCB - 1;
@@ -117,7 +117,7 @@ int gainquan(Float *gainq,
     lgpm[0] = bv16_lgpecb[gidx];
 
     /* convert quantized log-gain to linear domain */
-    *gainq = pow(2.0F, 0.5F * *gainq);
+    *gainq = pow(2.0, 0.5 * *gainq);
 
     return gidx;
 }

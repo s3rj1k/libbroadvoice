@@ -73,12 +73,12 @@ Float gaindec(Float *lgq,
     }
 
     /* look up from lgclimit() table the maximum log gain change allowed */
-    i = (int) ((prevlg[0] - level - LGLB) * 0.5F); /* get column index */
+    i = (int) ((prevlg[0] - level - LGLB) * 0.5); /* get column index */
     if (i >= NGB)
         i = NGB - 1;
     else if (i < 0)
         i = 0;
-    n = (int) ((prevlg[0] - prevlg[1] - LGCLB) * 0.5F);  /* get row index */
+    n = (int) ((prevlg[0] - prevlg[1] - LGCLB) * 0.5);  /* get row index */
     if (n >= NGCB)
         n = NGCB - 1;
     else if (n < 0)
@@ -113,7 +113,7 @@ Float gaindec(Float *lgq,
     prevlg[0] = *lgq;
 
     /* convert quantized log-gain to linear domain */
-    gainq = pow(2.0F, 0.5F * *lgq);
+    gainq = pow(2.0, 0.5 * *lgq);
 
     return gainq;
 }

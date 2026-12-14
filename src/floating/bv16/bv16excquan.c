@@ -238,7 +238,7 @@ void excquan(int16_t *idx, /* quantizer codebook index for uq[] vector */
         }
 
         /* The best codevector has been found; assign vq codebook index */
-        if (sign == 1.0F)
+        if (sign == 1.0)
             idx[iv++] = (int16_t) jmin;
         else
             idx[iv++] = (int16_t) (jmin + CBSZ); /* MSB of index is sign bit */

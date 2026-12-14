@@ -64,7 +64,7 @@ int bv32_gainquan(Float *gainq,
     for (i = 0;  i < LGPECBSZ;  i++)
     {
         d = lgpe - bv32_lgpecb[*p_gidx++];
-        if (d < 0.0F)
+        if (d < 0.0)
         {
             d = -d;
         }
@@ -80,12 +80,12 @@ int bv32_gainquan(Float *gainq,
     *gainq = bv32_lgpecb[bv32_idxord[gidx]] + elg;
 
     /* LOOK UP FROM lgclimit() TABLE THE MAXIMUM LOG GAIN CHANGE ALLOWED */
-    i = (int) ((prevlg[0] - level - LGLB) * 0.5F); /* get column index */
+    i = (int) ((prevlg[0] - level - LGLB) * 0.5); /* get column index */
     if (i >= NGB)
         i = NGB - 1;
     else if (i < 0)
         i = 0;
-    n = (int) ((prevlg[0] - prevlg[1] - GCLB) * 0.5F);  /* get row index */
+    n = (int) ((prevlg[0] - prevlg[1] - GCLB) * 0.5);  /* get row index */
     if (n >= NGCB)
         n = NGCB - 1;
     else if (n < 0)
@@ -110,7 +110,7 @@ int bv32_gainquan(Float *gainq,
     lgpm[0] = bv32_lgpecb[gidx];
 
     /* CONVERT QUANTIZED LOG-GAIN TO LINEAR DOMAIN */
-    *gainq = pow(2.0F, 0.5F * *gainq);
+    *gainq = pow(2.0, 0.5 * *gainq);
 
     return gidx;
 }

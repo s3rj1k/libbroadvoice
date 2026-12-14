@@ -134,6 +134,7 @@ void vqdec(Float *xq,       /* VQ output vector (quantized version of input vect
     int j;
     int k;
 
+    (void) cbsz;
     j = idx * vdim;
     for (k = 0;  k < vdim;  k++)
         xq[k] = cb[j + k];
