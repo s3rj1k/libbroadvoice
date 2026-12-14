@@ -1,0 +1,19 @@
+# clang-tidy configuration for libbroadvoice: bug-finding checks only.
+# Style and naming checks are deliberately not enabled. Run with "make lint".
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -bugprone-reserved-identifier
+# easily-swappable-parameters, assignment-in-if-condition: style heuristics.
+# implicit-widening-of-multiplication-result: array index arithmetic on small
+#   ints, flagged everywhere in the DSP code.
+# narrowing-conversions: covered by the compiler's -Wconversion.
+# reserved-identifier: naming; the tests use __libc_malloc and _GNU_SOURCE
+#   on purpose.
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/(src|tests)/'

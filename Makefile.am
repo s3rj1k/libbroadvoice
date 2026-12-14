@@ -26,6 +26,8 @@ noinst_SCRIPTS = broadvoice.spec
 MAINTAINERCLEANFILES = Makefile.in
 
 EXTRA_DIST = autogen.sh \
+             .clang-tidy \
+             .cppcheck-suppressions \
              broadvoice.pc \
              broadvoice.spec \
              wrapper.xsl \
@@ -120,3 +122,30 @@ coverage-clean:
 clean-local: coverage-clean
 
 .PHONY: coverage coverage-clean
+
+# Static analysis with cppcheck and clang-tidy, bug-finding checks only (no
+# style checks). Configuration: .cppcheck-suppressions and .clang-tidy.
+# Needs a configured tree, for config.h and broadvoice.h.
+LINT_CPPFLAGS = -DHAVE_CONFIG_H -D__GNUC__ \
+                -I$(top_builddir) -I$(top_builddir)/src -I$(top_srcdir)/src \
+                -I$(top_srcdir)/src/floating/common \
+                -I$(top_srcdir)/src/floating/bv16 \
+                -I$(top_srcdir)/src/floating/bv32 \
+                -I$(top_srcdir)/tests
+LINT_SOURCES = $(top_srcdir)/src/*.c \
+               $(top_srcdir)/src/floating/*/*.c \
+               $(top_srcdir)/tests/*.c
+
+lint: lint-cppcheck lint-clang-tidy
+
+lint-cppcheck:
+	cppcheck -q --std=c99 --enable=warning,performance,portability \
+		--check-level=exhaustive --inline-suppr \
+		--suppressions-list=$(top_srcdir)/.cppcheck-suppressions \
+		--error-exitcode=1 $(LINT_CPPFLAGS) $(LINT_SOURCES)
+
+lint-clang-tidy:
+	clang-tidy -quiet --config-file=$(top_srcdir)/.clang-tidy $(LINT_SOURCES) \
+		-- -std=gnu99 $(LINT_CPPFLAGS)
+
+.PHONY: lint lint-cppcheck lint-clang-tidy
