@@ -36,7 +36,7 @@
 #define MINPP	10	        /* Half of MINimum Pitch Period */
 #define NSF	2			    /* number of subframes per frame */
 #define PWSZ	240 	    /* Pitch analysis Window SiZe for 8kHz lowband */
-#define SFRSZ	(FRSZ/NSF)	/* SubFrame SiZe */
+#define SFRSZ	40			/* SubFrame SiZe: FRSZ/NSF */
 #define WINSZ	160	        /* Half of LPC analysis WINdow SiZe	*/
 #define MAXPP1	(MAXPP+1)	/* Half of MAXimum Pitch Period + 1a */
 
@@ -74,7 +74,7 @@
 #define INVSFRSZ (1./(Float)SFRSZ)
 #define FECNSF      2       /* number of FEC subframes per frame */
 
-#define Minlg       -2.0    /* minimum log-gain */
+#define Minlg       (-2.0)  /* minimum log-gain */
 #define TMinlg      0.25    /* minimum linear gain */
 #define GPO         16      /* order of MA prediction */
 
@@ -87,11 +87,11 @@
 #define estl_TH     0.2
 
 /* Log-Gain Limitation */
-#define LGLB   -24      /* Log-Gain Lower Bound */
-#define GCLB    -8      /* Log-Gain Change Lower Bound */
+#define LGLB   (-24)    /* Log-Gain Lower Bound */
+#define GCLB    (-8)    /* Log-Gain Change Lower Bound */
 #define NGB     18      /* Number of Gain Bins */
 #define NGCB    11      /* Number of Gain Change Bins */
-#define MinE  -2.0
+#define MinE  (-2.0)
 
 #define PFO     1   /* preemphasis filter order */
 

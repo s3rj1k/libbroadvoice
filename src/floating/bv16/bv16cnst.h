@@ -61,9 +61,9 @@
 #define LGMEAN   11.45752 /* log2-gain mean               */
 #define GPO       8       /* order of MA prediction       */
 #define NG       18       /* number of relative gain bins */
-#define GLB     -24.      /* lower relative gain bound    */
+#define GLB     (-24.)    /* lower relative gain bound    */
 #define NGC      12       /* number of gain change bins   */
-#define GCLB     -8.      /* lower gain change bound      */
+#define GCLB     (-8.)    /* lower gain change bound      */
 #define Minlg     0.      /* minimum log-gain             */
 #define TMinlg    1.      /* minimum linear gain          */
 #define LGCBSZ   16       /* size of codebook             */
@@ -90,8 +90,8 @@
 #define Nfdm        100 /* Max number of frames with fast decay of Lmin */
 
 /* Log-Gain Limitation */
-#define  LGLB   -24         /* Relative (to input level) Log-Gain Lower Bound */
-#define  LGCLB  -8          /* Log-Gain Change Lower Bound */
+#define  LGLB   (-24)       /* Relative (to input level) Log-Gain Lower Bound */
+#define  LGCLB  (-8)        /* Log-Gain Change Lower Bound */
 #define  NGB    18          /* Number of Gain Bins */
 #define  NGCB   12          /* Number of Gain Change Bins */
 

@@ -188,7 +188,6 @@ void a2lsp(Float pc[],       /* (i) input the np+1 predictor coeff.          */
                 if (ylow * ymid <= 0.0)
                 {
                     yhigh = ymid;
-                    xhigh = xmid;
                 }
                 else
                 {

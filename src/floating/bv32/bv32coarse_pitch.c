@@ -320,8 +320,11 @@ int bv32_coarsepitch(Float *xw,
                 return plag[i];         /* and return to calling function */
         }
         i++;
-        if (i == npeaks)
-            break;      /* to avoid out of array bound error */
+        /* Defensive bound check: lags are positive, so the loop condition
+           fails at the last peak and i never reaches npeaks. Unreachable,
+           hence excluded from coverage. */
+        if (i == npeaks)    /* LCOV_EXCL_BR_LINE */
+            break;      /* to avoid out of array bound error */  /* LCOV_EXCL_LINE */
     }
 
     /* IF PROGRAM PROCEEDS TO HERE, NONE OF THE PEAKS WITH LAGS < 0.5*mplth

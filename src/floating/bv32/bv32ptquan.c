@@ -96,7 +96,6 @@ int bv32_pitchtapquan(Float *x,
     }
     s0 = *fp0++;
     s1 = *fp0++;
-    s2 = *fp0--;
     p[7] = p[8] + (s0*s0) - t0;
     p[3] = p[4] + (s0*s1) - t1;
     p[6] = p[7] + (s1*s1) - t2;
