@@ -54,7 +54,7 @@ AM_TESTS_ENVIRONMENT = BVTOOL=./bvtool$(EXEEXT); \
                        TEST_DATA_DIR="$(abs_top_srcdir)/test-data/broadcom/$(BROADVOICE_VECTORS_FOR_TESTS)"; \
                        export BVTOOL TEST_DATA_DIR;
 
-test_broadvoice_SOURCES = test_broadvoice.c test_bitstream.c test_faults.c test_filters.c g192_bit_stream.c
+test_broadvoice_SOURCES = test_broadvoice.c test_bitstream.c test_faults.c test_filters.c test_lspquan.c g192_bit_stream.c
 test_broadvoice_CPPFLAGS = $(AM_CPPFLAGS) \
                            -I$(top_srcdir)/src/floating/common \
                            -DTEST_DATA_DIR="\"$(abs_top_srcdir)/test-data/broadcom/$(BROADVOICE_VECTORS_FOR_TESTS)\""

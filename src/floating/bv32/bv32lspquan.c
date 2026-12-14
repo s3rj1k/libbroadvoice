@@ -243,6 +243,10 @@ static void vqwmse(Float *xq,      /* VQ output vector (quantized version of inp
 
     fp1 = cb;
     dmin = 1.0e30;
+    /* If no distance beats dmin (e.g. infinite/NaN weights from coincident
+       LSPs), fall back to the first codevector rather than leaving *idx
+       unset and indexing outside the codebook. */
+    *idx = 0;
     for (j = 0;  j < cbsz;  j++)
     {
         d = 0.0F;
