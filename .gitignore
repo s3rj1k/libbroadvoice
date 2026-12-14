@@ -1,2 +1,7 @@
 *~
 \#*
+/test-data/broadcom/
+/test-data/local/
+/coverage/
+*.gcda
+*.gcno

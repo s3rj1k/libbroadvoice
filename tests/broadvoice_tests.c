@@ -38,7 +38,6 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
-#include <audiofile.h>
 
 #define BROADVOICE_EXPOSE_INTERNAL_STRUCTURES
 #include <broadvoice.h>
@@ -114,7 +113,9 @@ static int encode_test(coder_control_t *control, int frames)
     total = 0;
     for (;;)
     {
-        samples = fread(amp, sizeof(int16_t), frames*control->frame_size, control->fp);
+        if (feof(control->fp)  ||  ferror(control->fp))
+            break;
+        samples = (int) fread(amp, sizeof(int16_t), (size_t) frames*(size_t) control->frame_size, control->fp);
         if (samples <= 0)
             break;
         if (samples%control->frame_size != 0)
@@ -126,12 +127,12 @@ static int encode_test(coder_control_t *control, int frames)
             samples = padded_samples;
         }
         actual_frames = samples/control->frame_size;
-        start = rdtscll();
+        start = (int64_t) rdtscll();
         if (control->bit_rate == 16000)
             bytes = bv16_encode(s16, bv_code, amp, samples);
         else
             bytes = bv32_encode(s32, bv_code, amp, samples);
-        end = rdtscll();
+        end = (int64_t) rdtscll();
         frame_cnt += actual_frames;
         /* Write output bitstream to the output file */
         for (i = 0;  i < actual_frames;  i++)
@@ -162,7 +163,6 @@ static int decode_test(coder_control_t *control, int frames)
     int number_of_bytes_per_frame;
     int actual_frames;
     int i;
-    int j;
     int k;
     int n;
     int16_t frame_error_flag;
@@ -228,40 +228,30 @@ static int decode_test(coder_control_t *control, int frames)
                 samples = 0;
                 if (actual_frames > 0)
                 {
-                    start = rdtscll();
+                    start = (int64_t) rdtscll();
                     if (control->bit_rate == 16000)
                         samples = bv16_decode(s16, amp, bv_code, bytes - number_of_bytes_per_frame);
                     else
                         samples = bv32_decode(s32, amp, bv_code, bytes - number_of_bytes_per_frame);
-                    end = rdtscll();
+                    end = (int64_t) rdtscll();
                     total += (end - start);
                 }
-                j = bytes - number_of_bytes_per_frame;
-                if (j < 0)
-                    j = 0;
                 k = (actual_frames - 1)*control->frame_size;
                 if (k < 0)
                     k = 0;
-#if 0
-                if (control->bit_rate == 16000)
-                    samples += bv16_fillin(s16, &amp[k], &bv_code[j], number_of_bytes_per_frame);
-                else
-                    samples += bv32_fillin(s32, &amp[k], &bv_code[j], number_of_bytes_per_frame);
-#else
                 if (control->bit_rate == 16000)
                     samples += bv16_fillin(s16, &amp[k], number_of_bytes_per_frame);
                 else
                     samples += bv32_fillin(s32, &amp[k], number_of_bytes_per_frame);
-#endif
             }
             else
             {
-                start = rdtscll();
+                start = (int64_t) rdtscll();
                 if (control->bit_rate == 16000)
                     samples = bv16_decode(s16, amp, bv_code, bytes);
                 else
                     samples = bv32_decode(s32, amp, bv_code, bytes);
-                end = rdtscll();
+                end = (int64_t) rdtscll();
                 total += (end - start);
             }
             frame_cnt += actual_frames;
@@ -269,7 +259,7 @@ static int decode_test(coder_control_t *control, int frames)
             //for (i = 0;  i < samples;  i++)
             //    amp[i] &= 0xFFFC;
             /* Write frame of output samples */
-            fwrite(amp, sizeof(int16_t), samples, control->fp);
+            fwrite(amp, sizeof(int16_t), (size_t) samples, control->fp);
         }
         if (!frame_error_flag  &&  n != number_of_bytes_per_frame)
             break;

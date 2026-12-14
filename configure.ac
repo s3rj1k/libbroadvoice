@@ -139,6 +139,7 @@ AC_TYPE_SIGNAL
 
 AC_ARG_ENABLE(doc,          [  --enable-doc         Build the documentation])
 AC_ARG_ENABLE(tests,        [  --enable-tests       Build the test programs])
+AC_ARG_ENABLE(coverage,     [  --enable-coverage    Build with gcov code coverage instrumentation])
 AC_ARG_ENABLE(mmx,          [  --enable-mmx         Enable MMX support])
 AC_ARG_ENABLE(sse,          [  --enable-sse         Enable SSE support])
 AC_ARG_ENABLE(sse2,         [  --enable-sse2        Enable SSE2 support])
@@ -232,8 +233,22 @@ AC_SEARCH_LIBS([powf], [m], AC_DEFINE([HAVE_POWF], [1], [Define to 1 if you have
 AC_SEARCH_LIBS([expf], [m], AC_DEFINE([HAVE_EXPF], [1], [Define to 1 if you have the expf() function.]))
 AC_SEARCH_LIBS([logf], [m], AC_DEFINE([HAVE_LOGF], [1], [Define to 1 if you have the logf() function.]))
 AC_SEARCH_LIBS([log10f], [m], AC_DEFINE([HAVE_LOG10F], [1], [Define to 1 if you have the log10f() function.]))
-if test -n "$enable_tests" ; then
-    AC_CHECK_LIB([sndfile], [sf_open], TESTLIBS="$TESTLIBS -lsndfile", AC_MSG_ERROR("Can't make tests without libsndfile (does your system require a libsndfile-devel package?)"))
+if test "$enable_coverage" = "yes" ; then
+    if test "$GCC" != "yes" ; then
+        AC_MSG_ERROR([Code coverage requires GCC or a compatible compiler])
+    fi
+    AC_PATH_PROG([GCOVR], [gcovr])
+    if test -z "$GCOVR" ; then
+        AC_MSG_WARN([gcovr not found; "make coverage" will not be able to produce a report])
+    fi
+    CFLAGS="$CFLAGS -O0 --coverage"
+    LDFLAGS="$LDFLAGS --coverage"
+fi
+
+PKG_PROG_PKG_CONFIG
+if test "$enable_tests" = "yes" ; then
+    PKG_CHECK_MODULES([CRITERION], [criterion >= 2.3], [],
+        [AC_MSG_ERROR([Can't make tests without Criterion (does your system require a libcriterion-dev package?)])])
 fi
 
 AX_CHECK_EXPORT_CAPABILITY([$host],
@@ -304,6 +319,7 @@ COMP_VENDOR_CFLAGS="-DNDEBUG $COMP_VENDOR_CFLAGS"
 
 AM_CONDITIONAL([COND_DOC], [test "$enable_doc" = yes])
 AM_CONDITIONAL([COND_TESTS], [test "$enable_tests" = yes])
+AM_CONDITIONAL([COND_SHARED], [test "$enable_shared" != no])
 AM_CONDITIONAL([COND_TESTDATA], [test "$enable_test_data" = yes])
 AM_CONDITIONAL([COND_MMX], [test "$enable_mmx" = yes])
 AM_CONDITIONAL([COND_SSE], [test "$enable_sse" = yes])
@@ -378,10 +394,9 @@ AC_CONFIG_FILES([Makefile
                  doc/Makefile
                  src/Makefile
                  src/broadvoice.h
+                 tests/Makefile
                  broadvoice.pc
                  broadvoice.spec])
-
-AC_CONFIG_FILES([tests/regression_tests.sh], [chmod +x tests/regression_tests.sh])
 
 AC_OUTPUT
 

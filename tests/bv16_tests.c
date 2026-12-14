@@ -130,8 +130,13 @@ int main(int argc, char **argv)
 
     frame = 0;
     /* Read for the 1st bad frame */
-    if (fbdi != NULL)
-        fscanf(fbdi, "%d", &next_bad_frame);
+    if (fbdi != NULL  &&  fscanf(fbdi, "%d", &next_bad_frame) != 1)
+    {
+        /* No bad frames listed: stop using the file */
+        fclose(fbdi);
+        fbdi = NULL;
+        next_bad_frame = -1;
+    }
 
     for (;;)
     {
@@ -140,7 +145,9 @@ int main(int argc, char **argv)
         /* Read one speech frame */
         if (enc == 1)
         {
-            nread = fread(x, sizeof(int16_t), BV16_FRAME_LEN, fi);
+            if (feof(fi)  ||  ferror(fi))
+                break;
+            nread = (int) fread(x, sizeof(int16_t), BV16_FRAME_LEN, fi);
             if (nread <= 0)
                 break;
             for (i = nread;  i < BV16_FRAME_LEN;  i++)
@@ -154,9 +161,15 @@ int main(int argc, char **argv)
             nread = itu_codec_bitstream_read(PackedStream, &bfi, 80, packing, fi);
             if (nread <= 0)
                 break;
-            if (frame == next_bad_frame)
+            if (fbdi != NULL  &&  frame == next_bad_frame)
             {
-                fscanf(fbdi, "%d", &next_bad_frame);
+                if (fscanf(fbdi, "%d", &next_bad_frame) != 1)
+                {
+                    /* No more bad frames: stop using the file */
+                    fclose(fbdi);
+                    fbdi = NULL;
+                    next_bad_frame = -1;
+                }
                 bfi = 1;
             }
 
@@ -164,7 +177,7 @@ int main(int argc, char **argv)
                 len = bv16_fillin(ds, x, BV16_FRAME_LEN);
             else
                 len = bv16_decode(ds, x, PackedStream, 10);
-            fwrite(x, sizeof(int16_t), len, fo);
+            fwrite(x, sizeof(int16_t), (size_t) len, fo);
         }
     }
 
