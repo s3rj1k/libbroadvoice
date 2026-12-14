@@ -26,6 +26,8 @@
 #if !defined(_BITSTREAM_H_)
 #define _BITSTREAM_H_
 
+#include <broadvoice/bounds.h>
+
 /*! Bitstream handler state */
 typedef struct
 {
@@ -33,15 +35,17 @@ typedef struct
     uint32_t bitstream;
     /*! The residual bits in bitstream. */
     int residue;
+    /*! The number of bytes written to or read from the buffer so far. */
+    int pos;
 } bitstream_state_t;
 
-void bitstream_put(bitstream_state_t *s, uint8_t **c, uint32_t value, int bits);
+void bitstream_put(bitstream_state_t *BV_BIDI_INDEXABLE s, uint8_t *BV_BIDI_INDEXABLE c, uint32_t value, int bits);
 
-uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits);
+uint32_t bitstream_get(bitstream_state_t *BV_BIDI_INDEXABLE s, const uint8_t *BV_BIDI_INDEXABLE c, int bits);
 
-void bitstream_flush(bitstream_state_t *s, uint8_t **c);
+void bitstream_flush(bitstream_state_t *BV_BIDI_INDEXABLE s, uint8_t *BV_BIDI_INDEXABLE c);
 
-bitstream_state_t *bitstream_init(bitstream_state_t *s);
+bitstream_state_t *BV_NULLABLE bitstream_init(bitstream_state_t *BV_BIDI_INDEXABLE s);
 
 #endif
 /*- End of file ------------------------------------------------------------*/

@@ -35,10 +35,10 @@
 #include "bv16externs.h"
 
 int pitchtapquan(
-    Float *x,
+    Float *BV_BIDI_INDEXABLE x,
     int	pp,
-    Float *b,
-    Float *re)
+    Float *BV_BIDI_INDEXABLE b,
+    Float *BV_BIDI_INDEXABLE re)
 {
     Float p[9], t, s0, s1, s2, cormax, cor;
     Float t0, t1, t2;

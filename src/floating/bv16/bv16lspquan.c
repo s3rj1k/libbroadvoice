@@ -34,26 +34,26 @@
 #include "bv16externs.h"
 #include "bvcommon.h"
 
-void vqmse(Float *xq,
-           int16_t *idx,
-           Float *x,
-           const Float *cb,
+void vqmse(Float *BV_BIDI_INDEXABLE xq,
+           int16_t *BV_BIDI_INDEXABLE idx,
+           Float *BV_BIDI_INDEXABLE x,
+           const Float *BV_BIDI_INDEXABLE cb,
            int vdim,
            int cbsz);
 
-void svqwmse(Float *xq,
-             int16_t *idx,
-             Float *x,
-             Float *xa,
-             Float *w,
-             const Float *cb,
+void svqwmse(Float *BV_BIDI_INDEXABLE xq,
+             int16_t *BV_BIDI_INDEXABLE idx,
+             Float *BV_BIDI_INDEXABLE x,
+             Float *BV_BIDI_INDEXABLE xa,
+             Float *BV_BIDI_INDEXABLE w,
+             const Float *BV_BIDI_INDEXABLE cb,
              int vdim,
              int cbsz);
 
-void lspquan(Float *lspq,
-             int16_t *lspidx,
-             Float *lsp,
-             Float *lsppm)
+void lspquan(Float *BV_BIDI_INDEXABLE lspq,
+             int16_t *BV_BIDI_INDEXABLE lspidx,
+             Float *BV_BIDI_INDEXABLE lsp,
+             Float *BV_BIDI_INDEXABLE lsppm)
 {
     Float d[LPCO];
     Float w[LPCO];
@@ -133,10 +133,10 @@ void lspquan(Float *lspq,
     stblz_lsp(lspq, LPCO);
 }
 
-void vqmse(Float *xq,       /* VQ output vector (quantized version of input vector) */
-           int16_t *idx,    /* VQ codebook index for the nearest neighbor */
-           Float *x,        /* input vector */
-           const Float *cb, /* VQ codebook */
+void vqmse(Float *BV_BIDI_INDEXABLE xq,       /* VQ output vector (quantized version of input vector) */
+           int16_t *BV_BIDI_INDEXABLE idx,    /* VQ codebook index for the nearest neighbor */
+           Float *BV_BIDI_INDEXABLE x,        /* input vector */
+           const Float *BV_BIDI_INDEXABLE cb, /* VQ codebook */
            int vdim,        /* vector dimension */
            int cbsz)        /* codebook size (number of codevectors) */
 {
@@ -170,12 +170,12 @@ void vqmse(Float *xq,       /* VQ output vector (quantized version of input vect
 }
 
 /* Signed WMSE VQ */
-void svqwmse(Float *xq,         /* VQ output vector (quantized version of input vector) */
-             int16_t *idx,      /* VQ codebook index for the nearest neighbor */
-             Float *x,          /* input vector */
-             Float *xa,         /* approximation prior to current stage */
-             Float *w,          /* weights for weighted Mean-Square Error */
-             const Float *cb,   /* VQ codebook */
+void svqwmse(Float *BV_BIDI_INDEXABLE xq,         /* VQ output vector (quantized version of input vector) */
+             int16_t *BV_BIDI_INDEXABLE idx,      /* VQ codebook index for the nearest neighbor */
+             Float *BV_BIDI_INDEXABLE x,          /* input vector */
+             Float *BV_BIDI_INDEXABLE xa,         /* approximation prior to current stage */
+             Float *BV_BIDI_INDEXABLE w,          /* weights for weighted Mean-Square Error */
+             const Float *BV_BIDI_INDEXABLE cb,   /* VQ codebook */
              int vdim,          /* vector dimension */
              int cbsz)          /* codebook size (number of codevectors) */
 {

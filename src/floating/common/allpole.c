@@ -36,12 +36,12 @@
 #define MAXDIM	160     /* maximum vector dimension */
 #define MAXORDER LPCO     /* maximum filter order */
 
-void apfilter(const Float *a,   /* (i) a[m+1] prediction coefficients   (m=10)  */
+void apfilter(const Float *BV_COUNTED_BY(m + 1) a,   /* (i) a[m+1] prediction coefficients   (m=10)  */
               int m,            /* (i) LPC order                                */
-              Float *x,         /* (i) input signal                             */
-              Float *y,         /* (o) output signal                            */
+              Float *BV_COUNTED_BY(lg) x,         /* (i) input signal                             */
+              Float *BV_COUNTED_BY(lg) y,         /* (o) output signal                            */
               int lg,           /* (i) size of filtering                        */
-              Float *mem,       /* (i/o) input memory                           */
+              Float *BV_COUNTED_BY(m) mem,       /* (i/o) input memory                           */
               int16_t update)   /* (i) flag for memory update                   */
 {
     Float buf[MAXORDER + MAXDIM]; /* buffer for filter memory & signal */

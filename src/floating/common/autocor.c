@@ -38,9 +38,9 @@
 
 #define WINSZ 320    /* maximum analysis window size */
 
-void Autocor(Float *r,              /* (o) : Autocorrelations */
-             Float *x,              /* (i) : Input signal */
-             const Float *window,   /* (i) : LPC Analysis window */
+void Autocor(Float *BV_COUNTED_BY(m + 1) r,              /* (o) : Autocorrelations */
+             Float *BV_COUNTED_BY(l_window) x,              /* (i) : Input signal */
+             const Float *BV_COUNTED_BY(l_window) window,   /* (i) : LPC Analysis window */
              int l_window,          /* (i) : window length */
              int m)                 /* (i) : LPC order */
 {

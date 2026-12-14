@@ -33,12 +33,12 @@
 #include "typedef.h"
 #include "bv32externs.h"
 
-void bv32_excdec_w_LT_synth(Float *ltsymd,   /* long-term synthesis filter memory at decoder*/
-                            int16_t *idx,    /* excitation codebook index array for current subframe */
-                            Float *gainq,    /* quantized linear gains for sub-subframes */
-                            Float *b,        /* coefficient of 3-tap pitch predictor */
+void bv32_excdec_w_LT_synth(Float *BV_BIDI_INDEXABLE ltsymd,   /* long-term synthesis filter memory at decoder*/
+                            int16_t *BV_BIDI_INDEXABLE idx,    /* excitation codebook index array for current subframe */
+                            Float *BV_BIDI_INDEXABLE gainq,    /* quantized linear gains for sub-subframes */
+                            Float *BV_BIDI_INDEXABLE b,        /* coefficient of 3-tap pitch predictor */
                             int16_t pp,      /* pitch period (# of 8 kHz samples) */
-                            Float *EE)
+                            Float *BV_BIDI_INDEXABLE EE)
 {
     Float a0;
     Float *fp1;
@@ -50,7 +50,7 @@ void bv32_excdec_w_LT_synth(Float *ltsymd,   /* long-term synthesis filter memor
     int n;
     int id;
     int16_t	*ip;
-    Float E;
+    Float E = 0.0;         /* always set in the loop below */
     Float t;
 
     ip = idx;

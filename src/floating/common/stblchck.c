@@ -33,7 +33,7 @@
 #include "typedef.h"
 #include "bvcommon.h"
 
-int stblchck(Float *x, int vdim)
+int stblchck(Float *BV_COUNTED_BY(vdim) x, int vdim)
 {
     int k;
     int stbl;

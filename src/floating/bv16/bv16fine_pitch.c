@@ -38,9 +38,9 @@
 #define	 FE	(XOFF+FRSZ)	/* Frame Ending index	*/
 #define  DEV	(DECF-1)
 
-int refinepitch(Float *x,
+int refinepitch(Float *BV_BIDI_INDEXABLE x,
                 int cpp,
-                Float *ppt)
+                Float *BV_BIDI_INDEXABLE ppt)
 {
     Float cor, cor2, energy, cormax, cor2max, energymax;
     Float *fp0, *fp1, *fp2, *fp3;

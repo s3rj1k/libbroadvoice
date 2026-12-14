@@ -35,10 +35,10 @@
 #include "typedef.h"
 #include "bv16externs.h"
 
-int gainquan(Float *gainq,
+int gainquan(Float *BV_BIDI_INDEXABLE gainq,
              Float lg,
-             Float *lgpm,
-             Float *prevlg,        /* previous log gains (last two frames) */
+             Float *BV_BIDI_INDEXABLE lgpm,
+             Float *BV_BIDI_INDEXABLE prevlg,        /* previous log gains (last two frames) */
              Float level)
 {
     Float elg;

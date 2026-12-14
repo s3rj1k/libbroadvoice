@@ -49,41 +49,37 @@
  *  };
  */
 
-int bv16_bitpack(uint8_t *PackedStream, struct BV16_Bit_Stream *BitStruct)
+int bv16_bitpack(uint8_t *BV_BIDI_INDEXABLE PackedStream, struct BV16_Bit_Stream *BV_BIDI_INDEXABLE BitStruct)
 {
     bitstream_state_t bs;
-    uint8_t *stream;
     int i;
 
-    stream = PackedStream;
     bitstream_init(&bs);
-    bitstream_put(&bs, &stream, (uint32_t) BitStruct->lspidx[0], 7);
-    bitstream_put(&bs, &stream, (uint32_t) BitStruct->lspidx[1], 7);
-    bitstream_put(&bs, &stream, (uint32_t) BitStruct->ppidx, 7);
-    bitstream_put(&bs, &stream, (uint32_t) BitStruct->bqidx, 5);
-    bitstream_put(&bs, &stream, (uint32_t) BitStruct->gidx, 4);
+    bitstream_put(&bs, PackedStream, (uint32_t) BitStruct->lspidx[0], 7);
+    bitstream_put(&bs, PackedStream, (uint32_t) BitStruct->lspidx[1], 7);
+    bitstream_put(&bs, PackedStream, (uint32_t) BitStruct->ppidx, 7);
+    bitstream_put(&bs, PackedStream, (uint32_t) BitStruct->bqidx, 5);
+    bitstream_put(&bs, PackedStream, (uint32_t) BitStruct->gidx, 4);
     
     for (i = 0;  i < 10;  i++)
-        bitstream_put(&bs, &stream, (uint32_t) BitStruct->qvidx[i], 5);
-    bitstream_flush(&bs, &stream);
-    return (int) (stream - PackedStream);
+        bitstream_put(&bs, PackedStream, (uint32_t) BitStruct->qvidx[i], 5);
+    bitstream_flush(&bs, PackedStream);
+    return bs.pos;
 }
 
-void bv16_bitunpack(const uint8_t *PackedStream, struct BV16_Bit_Stream *BitStruct)
+void bv16_bitunpack(const uint8_t *BV_BIDI_INDEXABLE PackedStream, struct BV16_Bit_Stream *BV_BIDI_INDEXABLE BitStruct)
 {
     bitstream_state_t bs;
-    const uint8_t *stream;
     int i;
 
-    stream = PackedStream;
     bitstream_init(&bs);
 
-    BitStruct->lspidx[0] = (int16_t) bitstream_get(&bs, &stream, 7);
-    BitStruct->lspidx[1] = (int16_t) bitstream_get(&bs, &stream, 7);
-    BitStruct->ppidx = (int16_t) bitstream_get(&bs, &stream, 7);
-    BitStruct->bqidx = (int16_t) bitstream_get(&bs, &stream, 5);
-    BitStruct->gidx = (int16_t) bitstream_get(&bs, &stream, 4);
+    BitStruct->lspidx[0] = (int16_t) bitstream_get(&bs, PackedStream, 7);
+    BitStruct->lspidx[1] = (int16_t) bitstream_get(&bs, PackedStream, 7);
+    BitStruct->ppidx = (int16_t) bitstream_get(&bs, PackedStream, 7);
+    BitStruct->bqidx = (int16_t) bitstream_get(&bs, PackedStream, 5);
+    BitStruct->gidx = (int16_t) bitstream_get(&bs, PackedStream, 4);
 
     for (i = 0;  i < 10;  i++)
-        BitStruct->qvidx[i] = (int16_t) bitstream_get(&bs, &stream, 5);
+        BitStruct->qvidx[i] = (int16_t) bitstream_get(&bs, PackedStream, 5);
 }

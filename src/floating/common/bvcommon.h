@@ -29,55 +29,6 @@
 #ifndef  BVCOMMON_H
 #define  BVCOMMON_H
 
-/* Function Prototypes */
-
-void apfilter(const Float *a,       /* (i) a[m+1] prediction coefficients (m=10) */
-              int m,                /* (i) LPC order */
-              Float *x,             /* (i) input signal */
-              Float *y,             /* (o) output signal */
-              int lg,               /* (i) size of filtering */
-              Float *mem,           /* (i/o) input memory */
-              int16_t update);      /* (i) flag for memory update */
-
-void azfilter(const Float *a,       /* (i) prediction coefficients */
-              int m,                /* (i) LPC order */
-              Float *x,             /* (i) input signal vector */
-              Float *y,             /* (o) output signal vector */
-              int lg,               /* (i) size of filtering */
-              Float *mem,           /* (i/o) filter memory before filtering */
-              int16_t update);      /* (i) flag for memory update */
-
-void Autocor(Float *r,              /* (o) : Autocorrelations */
-             Float *x,              /* (i) : Input signal */
-             const Float *window,   /* (i) : LPC Analysis window */
-             int l_window,          /* (i) : window length */
-             int m);                /* (i) : LPC order */
-
-void Levinson(Float *r,	            /* (i): autocorrelation coefficients */
-              Float *a,	            /* (o): LPC coefficients */
-              Float *old_a,	        /* (i/o): LPC coefficients of previous frame */
-              int m);               /* (i): LPC order */
-
-void a2lsp(Float pc[],              /* (i) input the np+1 predictor coeff. */
-           Float lsp[],             /* (o) line spectral pairs */
-           Float old_lsp[]);        /* (i/o) old lsp[] (in case not found 10 roots) */
-
-void lsp2a(Float *lsp,              /* (i) LSP vector */
-           Float *a);               /* (o) LPC coefficients */
-
-void stblz_lsp(Float *lsp, int order);
-
-int stblchck(Float *x, int vdim);
-
-/* LPC to LSP Conversion */
-extern Float grid[];
-
-/* LPC bandwidth expansion */
-extern Float bwel[];
-
-/* LPC WEIGHTING FILTER */
-extern Float STWAL[];
-
 /* ----- Basic Codec Parameters ----- */
 #define LPCO  8 /* LPC Order  */
 #define Ngrd 60 /* LPC to LSP Conversion */
@@ -86,5 +37,54 @@ extern Float STWAL[];
 #define LSPMAX  0.99775 /* maximum LSP frequency, 3991/7982 Hz for BV16/BV32 */
 #define DLSPMIN 0.01250 /* minimum LSP spacing,      50/100 Hz for BV16/BV32 */
 #define STBLDIM 3       /* dimension of stability enforcement */
+
+/* Function Prototypes */
+
+void apfilter(const Float *BV_COUNTED_BY(m + 1) a,       /* (i) a[m+1] prediction coefficients (m=10) */
+              int m,                /* (i) LPC order */
+              Float *BV_COUNTED_BY(lg) x,             /* (i) input signal */
+              Float *BV_COUNTED_BY(lg) y,             /* (o) output signal */
+              int lg,               /* (i) size of filtering */
+              Float *BV_COUNTED_BY(m) mem,           /* (i/o) input memory */
+              int16_t update);      /* (i) flag for memory update */
+
+void azfilter(const Float *BV_COUNTED_BY(m + 1) a,       /* (i) prediction coefficients */
+              int m,                /* (i) LPC order */
+              Float *BV_COUNTED_BY(lg) x,             /* (i) input signal vector */
+              Float *BV_COUNTED_BY(lg) y,             /* (o) output signal vector */
+              int lg,               /* (i) size of filtering */
+              Float *BV_COUNTED_BY(m) mem,           /* (i/o) filter memory before filtering */
+              int16_t update);      /* (i) flag for memory update */
+
+void Autocor(Float *BV_COUNTED_BY(m + 1) r,              /* (o) : Autocorrelations */
+             Float *BV_COUNTED_BY(l_window) x,              /* (i) : Input signal */
+             const Float *BV_COUNTED_BY(l_window) window,   /* (i) : LPC Analysis window */
+             int l_window,          /* (i) : window length */
+             int m);                /* (i) : LPC order */
+
+void Levinson(Float *BV_COUNTED_BY(m + 1) r,	            /* (i): autocorrelation coefficients */
+              Float *BV_COUNTED_BY(m + 1) a,	            /* (o): LPC coefficients */
+              Float *BV_COUNTED_BY(m + 1) old_a,	        /* (i/o): LPC coefficients of previous frame */
+              int m);               /* (i): LPC order */
+
+void a2lsp(Float *BV_COUNTED_BY(LPCO + 1) pc,              /* (i) input the np+1 predictor coeff. */
+           Float *BV_COUNTED_BY(LPCO) lsp,             /* (o) line spectral pairs */
+           Float *BV_COUNTED_BY(LPCO) old_lsp);        /* (i/o) old lsp[] (in case not found 10 roots) */
+
+void lsp2a(Float *BV_COUNTED_BY(LPCO) lsp,              /* (i) LSP vector */
+           Float *BV_COUNTED_BY(LPCO + 1) a);               /* (o) LPC coefficients */
+
+void stblz_lsp(Float *BV_COUNTED_BY(order) lsp, int order);
+
+int stblchck(Float *BV_COUNTED_BY(vdim) x, int vdim);
+
+/* LPC to LSP Conversion */
+extern const Float grid[Ngrd];
+
+/* LPC bandwidth expansion */
+extern const Float bwel[LPCO + 1];
+
+/* LPC WEIGHTING FILTER */
+extern const Float STWAL[LPCO + 1];
 
 #endif /* BVCOMMON_H */

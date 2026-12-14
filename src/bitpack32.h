@@ -27,7 +27,7 @@
 #if !defined(_BITPACK32_H_)
 #define _BITPACK32_H_
 
-int bv32_bitpack(uint8_t *PackedStream, struct BV32_Bit_Stream *BitStruct);
-void bv32_bitunpack(const uint8_t *PackedStream, struct BV32_Bit_Stream *BitStruct);
+int bv32_bitpack(uint8_t *BV_BIDI_INDEXABLE PackedStream, struct BV32_Bit_Stream *BV_BIDI_INDEXABLE BitStruct);
+void bv32_bitunpack(const uint8_t *BV_BIDI_INDEXABLE PackedStream, struct BV32_Bit_Stream *BV_BIDI_INDEXABLE BitStruct);
 
 #endif

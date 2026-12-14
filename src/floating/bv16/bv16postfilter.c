@@ -37,12 +37,12 @@
 
 /* Standard Long-Term Postfilter */
 
-void postfilter(Float *s,     /* input : quantized speech signal         */
+void postfilter(Float *BV_BIDI_INDEXABLE s,     /* input : quantized speech signal         */
                 int pp,       /* input : pitch period                    */
-                Float *ma_a,
-                Float *b_prv,
-                int *pp_prv,
-                Float *e)     /* output: enhanced speech signal          */
+                Float *BV_BIDI_INDEXABLE ma_a,
+                Float *BV_BIDI_INDEXABLE b_prv,
+                int *BV_BIDI_INDEXABLE pp_prv,
+                Float *BV_BIDI_INDEXABLE e)     /* output: enhanced speech signal          */
 {
     int n;
     Float gain;

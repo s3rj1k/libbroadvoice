@@ -38,9 +38,9 @@
 #include "bv16externs.h"
 
 int coarsepitch(
-    Float *xw,
-    Float *xwdm,
-    Float *dfm,		/* (i/o) ellipse low pass filter memory */
+    Float *BV_BIDI_INDEXABLE xw,
+    Float *BV_BIDI_INDEXABLE xwdm,
+    Float *BV_BIDI_INDEXABLE dfm,		/* (i/o) ellipse low pass filter memory */
     int	cpplast)
 {
     Float xwd[LXD];

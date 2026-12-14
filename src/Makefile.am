@@ -93,7 +93,8 @@ libbroadvoice_la_SOURCES = bitstream.c \
 
 libbroadvoice_la_LDFLAGS = -version-info @BROADVOICE_LT_CURRENT@:@BROADVOICE_LT_REVISION@:@BROADVOICE_LT_AGE@ $(COMP_VENDOR_LDFLAGS)
 
-nobase_include_HEADERS = broadvoice/broadvoice.h \
+nobase_include_HEADERS = broadvoice/bounds.h \
+                         broadvoice/broadvoice.h \
                          broadvoice/version.h \
                          broadvoice/private/broadvoice.h
 

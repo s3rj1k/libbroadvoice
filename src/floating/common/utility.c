@@ -33,27 +33,36 @@
 #include "typedef.h"
 #include "utility.h"
 
-void Fcopy(Float *y, Float *x, int size)
+void Fcopy(Float *BV_COUNTED_BY(size) y, Float *BV_COUNTED_BY(size) x, int size)
 {
-    while ((size--) > 0)
-        *y++ = *x++;
+    Float *yp = y;
+    Float *xp = x;
+    int n = size;
+
+    while ((n--) > 0)
+        *yp++ = *xp++;
 }
 
-void Fzero(Float *x, int size)
+void Fzero(Float *BV_COUNTED_BY(size) x, int size)
 {
-    while ((size--) > 0)
-        *x++ = 0.0;
+    Float *xp = x;
+    int n = size;
+
+    while ((n--) > 0)
+        *xp++ = 0.0;
 }
 
-void F2s(int16_t *s, Float *f, int size)
+void F2s(int16_t *BV_COUNTED_BY(size) s, Float *BV_COUNTED_BY(size) f, int size)
 {
     Float t;
     int16_t v;
+    int16_t *sp = s;
+    Float *fp = f;
     int i;
 
     for (i = 0;  i < size;  i++)
     {
-        t = *f++;
+        t = *fp++;
 
         /* Rounding */
         if (t >= 0)
@@ -67,6 +76,6 @@ void F2s(int16_t *s, Float *f, int size)
             v = -32768;
         else
             v = (int16_t) t;
-        *s++ = v;
+        *sp++ = v;
     }
 }

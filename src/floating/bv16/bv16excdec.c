@@ -34,13 +34,13 @@
 #include "bv16cnst.h"
 #include "bv16externs.h"
 
-void excdec_w_LT_synth(Float *ltsym,        /* Long-term synthesis filter memory at decoder */
-                       int16_t *idx,        /* Excitation codebook index array for current subframe */
+void excdec_w_LT_synth(Float *BV_BIDI_INDEXABLE ltsym,        /* Long-term synthesis filter memory at decoder */
+                       int16_t *BV_BIDI_INDEXABLE idx,        /* Excitation codebook index array for current subframe */
                        Float gainq,         /* Quantized linear gains for sub-subframes */
-                       Float *b,            /* Coefficient of 3-tap pitch predictor */
+                       Float *BV_BIDI_INDEXABLE b,            /* Coefficient of 3-tap pitch predictor */
                        int16_t pp,          /* Pitch period */
-                       const Float *cb,     /* Scalar quantizer codebook */
-                       Float *EE)
+                       const Float *BV_BIDI_INDEXABLE cb,     /* Scalar quantizer codebook */
+                       Float *BV_BIDI_INDEXABLE EE)
 {
     Float a0;
     Float *fp1;

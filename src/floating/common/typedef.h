@@ -28,6 +28,7 @@
 #define	_TYPEDEF_H_
 
 #include <inttypes.h>
+#include <broadvoice/bounds.h>
 
 typedef	double Float;
 

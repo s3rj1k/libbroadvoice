@@ -44,16 +44,16 @@
 #include "bvcommon.h"
 #include "bv32externs.h"
 
-void bv32_excquan(Float *qv,     /* output quantized excitation signal vector */
-                  int16_t *idx,  /* quantizer codebook index for uq[] vector */
-                  Float *d,      /* input prediction residual signal vector */
-                  Float *h,      /* noise feedback filter coefficient array */
-                  Float *b,      /* coefficient of 3-tap pitch predictor */
+void bv32_excquan(Float *BV_BIDI_INDEXABLE qv,     /* output quantized excitation signal vector */
+                  int16_t *BV_BIDI_INDEXABLE idx,  /* quantizer codebook index for uq[] vector */
+                  Float *BV_BIDI_INDEXABLE d,      /* input prediction residual signal vector */
+                  Float *BV_BIDI_INDEXABLE h,      /* noise feedback filter coefficient array */
+                  Float *BV_BIDI_INDEXABLE b,      /* coefficient of 3-tap pitch predictor */
                   Float beta,    /* coefficient of 1-tap LT noise feedback filter */
-                  Float *ltsym,  /* long-term synthesis filter memory */
-                  Float *ltnfm,  /* long-term noise feedback filter memory */
-                  Float *stnfm,  /* short-term noise feedback filter memory */
-                  Float *cb,     /* scalar quantizer codebook */
+                  Float *BV_BIDI_INDEXABLE ltsym,  /* long-term synthesis filter memory */
+                  Float *BV_BIDI_INDEXABLE ltnfm,  /* long-term noise feedback filter memory */
+                  Float *BV_BIDI_INDEXABLE stnfm,  /* short-term noise feedback filter memory */
+                  Float *BV_BIDI_INDEXABLE cb,     /* scalar quantizer codebook */
                   int pp)        /* pitch period (# of 8 kHz samples) */
 {
     Float qzir[VDIM];
@@ -62,6 +62,7 @@ void bv32_excquan(Float *qv,     /* output quantized excitation signal vector */
     Float a0;
     Float a1;
     Float *fp1;
+    Float *fpm = &buf[LPCO - 1];  /* noise feedback memory; only buf[] */
     Float *fp2;
     Float *fp3;
     Float *fp4;
@@ -202,10 +203,10 @@ void bv32_excquan(Float *qv,     /* output quantized excitation signal vector */
         for (n = m;  n < m + VDIM;  n++)
         {
             /* PERFORM MULTIPLY-ADDS ALONG THE DELAY LINE OF FILTER */
-            fp1 = &buf[n];
+            fpm = &buf[n];
             a0 = d[n];
             for (i = LPCO;  i > 0;  i--)
-                a0 -= *fp1++ * h[i];
+                a0 -= *fpm++ * h[i];
 
             /* COMPUTE VQ INPUT SIGNAL u[n] */
             a1 = a0 - *fp4++;   /* a1 now contains u[n] */
@@ -226,13 +227,13 @@ void bv32_excquan(Float *qv,     /* output quantized excitation signal vector */
             a0 -= qv[n];    /* a0 now contains u[n] - qv[n] = qs[n] */
 
             /* UPDATE SHORT-TERM NOISE FEEDBACK FILTER MEMORY */
-            *fp1 = a0;
+            *fpm = a0;
         }
     }
 
     /* UPDATE NOISE FEEDBACK FILTER MEMORY AFTER FILTERING CURRENT SUBFRAME */
     for (i = 0;  i < LPCO;  i++)
-        stnfm[i] = *fp1--;
+        stnfm[i] = *fpm--;
 
     /* UPDATE LONG-TERM PREDICTOR MEMORY AFTER PROCESSING CURRENT SUBFRAME */
     fp2 = &ltnfm[SFRSZ];

@@ -37,9 +37,9 @@
 #include "utility.h"
 #include "bv32externs.h"
 
-int bv32_coarsepitch(Float *xw,
-                     Float *xwdm,
-                     Float *dfm,         /* (i/o) ellipse low pass filter memory */
+int bv32_coarsepitch(Float *BV_BIDI_INDEXABLE xw,
+                     Float *BV_BIDI_INDEXABLE xwdm,
+                     Float *BV_BIDI_INDEXABLE dfm,         /* (i/o) ellipse low pass filter memory */
                      int cpplast)        /* in the undecimated domain Q3 */
 {
     Float xwd[LXD];

@@ -34,10 +34,10 @@
 #include "typedef.h"
 #include "bv32externs.h"
 
-int bv32_gainquan(Float *gainq,
+int bv32_gainquan(Float *BV_BIDI_INDEXABLE gainq,
                   Float lg,
-                  Float *lgpm,
-                  Float *prevlg,        /* previous log gains (last two frames) */
+                  Float *BV_BIDI_INDEXABLE lgpm,
+                  Float *BV_BIDI_INDEXABLE prevlg,        /* previous log gains (last two frames) */
                   Float level)          /* input level estimate */
 {
     Float elg;

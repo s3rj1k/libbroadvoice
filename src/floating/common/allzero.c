@@ -37,12 +37,12 @@
 #define MAXORDER LPCO     /* maximum filter order */
 
 void azfilter(
-    const Float *a, /* (i) prediction coefficients                  */
+    const Float *BV_COUNTED_BY(m + 1) a, /* (i) prediction coefficients                  */
     int     m,      /* (i) LPC order                                */
-    Float   *x,     /* (i) input signal vector                      */
-    Float   *y,     /* (o) output signal vector                     */
+    Float   *BV_COUNTED_BY(lg) x,     /* (i) input signal vector                      */
+    Float   *BV_COUNTED_BY(lg) y,     /* (o) output signal vector                     */
     int     lg,     /* (i) size of filtering                        */
-    Float   *mem,   /* (i/o) filter memory before filtering         */
+    Float   *BV_COUNTED_BY(m) mem,   /* (i/o) filter memory before filtering         */
     int16_t update) /* (i) flag for memory update                   */
 {
     Float buf[MAXORDER + MAXDIM]; /* buffer for filter memory & signal */

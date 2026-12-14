@@ -39,7 +39,7 @@
 
 #define NAB	((LPCO >> 1) + 1)
 
-static Float FNevChebP(Float x, Float *c, int nd2);
+static Float FNevChebP(Float x, Float *BV_COUNTED_BY(nd2 + 1) c, int nd2);
 
 #define NBIS            4               /* number of bisections */
 
@@ -80,12 +80,14 @@ static Float FNevChebP(Float x, Float *c, int nd2);
 *----------------------------------------------------------------------------
 */
 
-void a2lsp(Float pc[],       /* (i) input the np+1 predictor coeff.          */
-           Float lsp[],      /* (o) line spectral pairs                      */
-           Float old_lsp[])  /* (i/o) old lsp[] (in case not found 10 roots) */
+void a2lsp(Float *BV_COUNTED_BY(LPCO + 1) pc,       /* (i) input the np+1 predictor coeff.          */
+           Float *BV_COUNTED_BY(LPCO) lsp,      /* (o) line spectral pairs                      */
+           Float *BV_COUNTED_BY(LPCO) old_lsp)  /* (i/o) old lsp[] (in case not found 10 roots) */
 {
     Float fa[NAB], fb[NAB];
-    Float ta[NAB], tb[NAB];
+    Float tt[2*NAB];            /* ta[] and tb[] share one array, so t always */
+    Float *const ta = tt;       /* points into the same object */
+    Float *const tb = tt + NAB;
     Float *t;
     Float xlow, xmid, xhigh;
     Float ylow, ymid, yhigh;
@@ -244,7 +246,7 @@ void a2lsp(Float pc[],       /* (i) input the np+1 predictor coeff.          */
 }
 
 static Float FNevChebP(Float x,             /* (i) value 	*/
-                       Float *c,            /* (i) coefficient array */
+                       Float *BV_COUNTED_BY(nd2 + 1) c,            /* (i) coefficient array */
                        int nd2)
 {
     Float t;

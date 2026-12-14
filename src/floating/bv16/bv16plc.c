@@ -41,7 +41,7 @@
 #include "bv16postfilter.h"
 #include "broadvoice/broadvoice.h"
 
-BV_DECLARE(int) bv16_fillin(bv16_decode_state_t *ds, int16_t amp[], int len)
+BV_DECLARE(int) bv16_fillin(bv16_decode_state_t *ds, int16_t *BV_COUNTED_BY(BV16_FRAME_LEN) amp, int len)
 {
     int n;
     Float r[FRSZ];        /* random excitation */

@@ -38,16 +38,16 @@
 /* POINTERS */
 extern const Float bv16_winl[WINSZ];
 extern const Float bv16_sstwin[1 + LPCO];
-extern const Float bv16_gfsz[];
-extern const Float bv16_gfsp[];
-extern const int bv16_idxord[];
-extern const Float bv16_hpfa[];
-extern const Float bv16_hpfb[];
-extern const Float bv16_adf[];
-extern const Float bv16_bdf[];
-extern const Float bv16_x[];
-extern const Float bv16_x2[];
-extern const Float bv16_MPTH[];
+extern const Float bv16_gfsz[9];
+extern const Float bv16_gfsp[9];
+extern const int bv16_idxord[16];
+extern const Float bv16_hpfa[3];
+extern const Float bv16_hpfb[3];
+extern const Float bv16_adf[5];
+extern const Float bv16_bdf[5];
+extern const Float bv16_x[2];
+extern const Float bv16_x2[2];
+extern const Float bv16_MPTH[4];
 
 /* LSP Quantization */
 extern const Float bv16_lspecb1[LSPECBSZ1*LPCO];
@@ -64,102 +64,102 @@ extern const Float bv16_lgp[LGPORDER];
 extern const Float bv16_lgmean;
 
 /* Log-Gain Limitation */
-extern const Float bv16_lgclimit[];
+extern const Float bv16_lgclimit[216];
 
 /* Excitation Codebook */
 extern const Float bv16_cccb[CBSZ*VDIM];
 
-extern const Float bv16_lgpecb_nh[];
+extern const Float bv16_lgpecb_nh[15];
 
 /* Function Prototypes */
 extern Float estlevel(Float lg,
-                      Float *level,
-                      Float *lmax,
-                      Float *lmin,
-                      Float *lmean,
-                      Float *x1,
+                      Float *BV_BIDI_INDEXABLE level,
+                      Float *BV_BIDI_INDEXABLE lmax,
+                      Float *BV_BIDI_INDEXABLE lmin,
+                      Float *BV_BIDI_INDEXABLE lmean,
+                      Float *BV_BIDI_INDEXABLE x1,
                       int16_t ngfae,
                       int16_t nggalgc,
-                      Float *estl_alpha_min);
+                      Float *BV_BIDI_INDEXABLE estl_alpha_min);
 
 extern void excdec_w_LT_synth(
-        Float *ltsym, /* long-term synthesis filter memory at decoder*/
-        int16_t *idx,   /* excitation codebook index array for current subframe */
+        Float *BV_BIDI_INDEXABLE ltsym, /* long-term synthesis filter memory at decoder*/
+        int16_t *BV_BIDI_INDEXABLE idx,   /* excitation codebook index array for current subframe */
         Float gainq,  /* quantized linear gains for sub-subframes */
-        Float *b,     /* coefficient of 3-tap pitch predictor */
+        Float *BV_BIDI_INDEXABLE b,     /* coefficient of 3-tap pitch predictor */
         int16_t pp,     /* pitch period */
-        const Float *cb,    /* scalar quantizer codebook */
-        Float *EE);
+        const Float *BV_BIDI_INDEXABLE cb,    /* scalar quantizer codebook */
+        Float *BV_BIDI_INDEXABLE EE);
 
-extern Float gaindec(Float *lgq,
+extern Float gaindec(Float *BV_BIDI_INDEXABLE lgq,
                      int16_t gidx,
-                     Float *lgpm,
-                     Float *prevlg,		/* previous log gains (last two frames) */
+                     Float *BV_BIDI_INDEXABLE lgpm,
+                     Float *BV_BIDI_INDEXABLE prevlg,		/* previous log gains (last two frames) */
                      Float level,
-                     int16_t *nggalgc,
-                     Float *lg_el);
+                     int16_t *BV_BIDI_INDEXABLE nggalgc,
+                     Float *BV_BIDI_INDEXABLE lg_el);
 
 extern Float gaindec_fe(Float lgq_last,
-                        Float *lgpm);
+                        Float *BV_BIDI_INDEXABLE lgpm);
 
 void gainplc(Float E,
-             Float *lgeqm,
-             Float *lgqm);
+             Float *BV_BIDI_INDEXABLE lgeqm,
+             Float *BV_BIDI_INDEXABLE lgqm);
 
 extern void lspdec(
-        Float *lspq,
-        int16_t *lspidx,
-        Float *lsppm,
-        Float *lspq_last);
+        Float *BV_BIDI_INDEXABLE lspq,
+        int16_t *BV_BIDI_INDEXABLE lspidx,
+        Float *BV_BIDI_INDEXABLE lsppm,
+        Float *BV_BIDI_INDEXABLE lspq_last);
 
 extern void lspplc(
-        Float *lspq,
-        Float *lsppm);
+        Float *BV_BIDI_INDEXABLE lspq,
+        Float *BV_BIDI_INDEXABLE lsppm);
 
 extern int coarsepitch(
-        Float *xw,
-        Float *xwd,
-        Float *dfm,
+        Float *BV_BIDI_INDEXABLE xw,
+        Float *BV_BIDI_INDEXABLE xwd,
+        Float *BV_BIDI_INDEXABLE dfm,
         int	cpplast);
 
 extern int refinepitch(
-        Float *x,
+        Float *BV_BIDI_INDEXABLE x,
         int cpp,
-        Float *ppt);
+        Float *BV_BIDI_INDEXABLE ppt);
 
 extern int pitchtapquan(
-        Float *x,
+        Float *BV_BIDI_INDEXABLE x,
         int	pp,
-        Float *b,
-        Float *re);
+        Float *BV_BIDI_INDEXABLE b,
+        Float *BV_BIDI_INDEXABLE re);
 
 extern void excquan(
-        int16_t *idx,   /* quantizer codebook index for uq[] vector */
-        Float *s,     /* input speech signal vector */
-        Float *aq,    /* short-term predictor coefficient array */
-        Float *fsz,   /* short-term noise feedback filter - numerator */
-        Float *fsp,   /* short-term noise feedback filter - denominator */
-        Float *b,     /* coefficient of 3-tap pitch predictor */
+        int16_t *BV_BIDI_INDEXABLE idx,   /* quantizer codebook index for uq[] vector */
+        Float *BV_BIDI_INDEXABLE s,     /* input speech signal vector */
+        Float *BV_BIDI_INDEXABLE aq,    /* short-term predictor coefficient array */
+        Float *BV_BIDI_INDEXABLE fsz,   /* short-term noise feedback filter - numerator */
+        Float *BV_BIDI_INDEXABLE fsp,   /* short-term noise feedback filter - denominator */
+        Float *BV_BIDI_INDEXABLE b,     /* coefficient of 3-tap pitch predictor */
         Float beta,   /* coefficient of 1-tap LT noise feedback filter */
-        Float *stsym,  /* filter memory before filtering of current vector */
-        Float *ltsym, /* long-term synthesis filter memory */
-        Float *ltnfm, /* long-term noise feedback filter memory */
-        Float *stnfz,
-        Float *stnfp,
-        Float *cb,    /* scalar quantizer codebook */
+        Float *BV_BIDI_INDEXABLE stsym,  /* filter memory before filtering of current vector */
+        Float *BV_BIDI_INDEXABLE ltsym, /* long-term synthesis filter memory */
+        Float *BV_BIDI_INDEXABLE ltnfm, /* long-term noise feedback filter memory */
+        Float *BV_BIDI_INDEXABLE stnfz,
+        Float *BV_BIDI_INDEXABLE stnfp,
+        Float *BV_BIDI_INDEXABLE cb,    /* scalar quantizer codebook */
         int pp);    /* pitch period (# of 8 kHz samples) */
 
 extern int gainquan(
-        Float *gainq,
+        Float *BV_BIDI_INDEXABLE gainq,
         Float lg,
-        Float *lgpm,
-        Float *prevlg,
+        Float *BV_BIDI_INDEXABLE lgpm,
+        Float *BV_BIDI_INDEXABLE prevlg,
         Float level);
 
 extern void lspquan(
-        Float *lspq,
-        int16_t *lspidx,
-        Float *lsp,
-        Float *lsppm);
+        Float *BV_BIDI_INDEXABLE lspq,
+        int16_t *BV_BIDI_INDEXABLE lspidx,
+        Float *BV_BIDI_INDEXABLE lsp,
+        Float *BV_BIDI_INDEXABLE lsppm);
 
-extern void bv16_pp3dec(int16_t idx, Float *b);
+extern void bv16_pp3dec(int16_t idx, Float *BV_BIDI_INDEXABLE b);

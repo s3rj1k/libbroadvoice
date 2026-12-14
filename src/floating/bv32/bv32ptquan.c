@@ -35,9 +35,9 @@
 #include "bvcommon.h"
 #include "bv32externs.h"
 
-int bv32_pitchtapquan(Float *x,
+int bv32_pitchtapquan(Float *BV_BIDI_INDEXABLE x,
                       int pp,
-                      Float *b)
+                      Float *BV_BIDI_INDEXABLE b)
 {
     Float p[9];
     Float t;

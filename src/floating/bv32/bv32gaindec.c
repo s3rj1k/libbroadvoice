@@ -35,12 +35,12 @@
 #include "typedef.h"
 #include "bv32externs.h"
 
-Float bv32_gaindec(Float *lgq,
+Float bv32_gaindec(Float *BV_BIDI_INDEXABLE lgq,
                    int16_t gidx,
-                   Float *lgpm,
-                   Float *prevlg,        /* previous log gains (last two frames) */
+                   Float *BV_BIDI_INDEXABLE lgpm,
+                   Float *BV_BIDI_INDEXABLE prevlg,        /* previous log gains (last two frames) */
                    Float level,           /* input level estimate */
-                   int16_t *nclglim,
+                   int16_t *BV_BIDI_INDEXABLE nclglim,
                    int16_t lctimer)
 {
     Float gainq;
@@ -112,8 +112,8 @@ Float bv32_gaindec(Float *lgq,
 }
 
 void bv32_gainplc(Float E,
-                  Float *lgeqm,
-                  Float *lgqm)
+                  Float *BV_BIDI_INDEXABLE lgeqm,
+                  Float *BV_BIDI_INDEXABLE lgqm)
 {
     int k;
     Float pe, lg, mrlg, elg, lge;

@@ -35,11 +35,11 @@
 #include "bv32externs.h"
 
 Float bv32_estlevel(Float lg,
-                    Float *level,
-                    Float *lmax,
-                    Float *lmin,
-                    Float *lmean,
-                    Float *x1)
+                    Float *BV_BIDI_INDEXABLE level,
+                    Float *BV_BIDI_INDEXABLE lmax,
+                    Float *BV_BIDI_INDEXABLE lmin,
+                    Float *BV_BIDI_INDEXABLE lmean,
+                    Float *BV_BIDI_INDEXABLE x1)
 {
     Float lth;
     

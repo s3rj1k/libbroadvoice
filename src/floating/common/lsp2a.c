@@ -38,8 +38,8 @@
 #define PI  3.14159265358979
 
 void lsp2a(
-    Float *lsp,	/* (i) LSP vector       */
-    Float *a) 	/* (o) LPC coefficients */
+    Float *BV_COUNTED_BY(LPCO) lsp,	/* (i) LSP vector       */
+    Float *BV_COUNTED_BY(LPCO + 1) a) 	/* (o) LPC coefficients */
 {
     Float c1, c2, p[OR], q[OR];
     int orderd2, n, i, nor;

@@ -43,14 +43,21 @@
 #include "bitpack32.h"
 #include "broadvoice/broadvoice.h"
 
-BV_DECLARE(bv32_decode_state_t *) bv32_decode_init(bv32_decode_state_t *s)
+BV_DECLARE(bv32_decode_state_t *BV_NULLABLE) bv32_decode_init(bv32_decode_state_t *BV_NULLABLE s)
 {
     int i;
 
     if (s == NULL)
     {
+#if defined(BV_BOUNDS_SAFETY)
+        /* Safe C cannot express a result that is either the caller's storage
+           or a new allocation, so a library built with it only allocates in
+           bv32_decode_new(). */
+        return NULL;
+#else
         if ((s = (bv32_decode_state_t *) malloc(sizeof(*s))) == NULL)
             return NULL;
+#endif
     }
     for (i = 0;  i < LPCO;  i++)
         s->lsplast[i] = (Float)(i + 1)/(Float)(LPCO + 1);
@@ -82,8 +89,8 @@ BV_DECLARE(bv32_decode_state_t *) bv32_decode_init(bv32_decode_state_t *s)
 }
 
 BV_DECLARE(int) bv32_decode(bv32_decode_state_t *ds,
-                            int16_t amp[],
-                            const uint8_t *in,
+                            int16_t *BV_COUNTED_BY(len*4) amp,
+                            const uint8_t *BV_COUNTED_BY(len) in,
                             int len)
 {
     Float xq[FRSZ];
@@ -179,9 +186,9 @@ BV_DECLARE(int) bv32_decode(bv32_decode_state_t *ds,
 }
 /*- End of function --------------------------------------------------------*/
 
-BV_DECLARE(bv32_decode_state_t *) bv32_decode_new(void)
+BV_DECLARE(bv32_decode_state_t *BV_OWNED BV_NULLABLE) bv32_decode_new(void)
 {
-    bv32_decode_state_t *s;
+    bv32_decode_state_t *BV_OWNED BV_NULLABLE s;
 
     s = (bv32_decode_state_t *) malloc(sizeof(*s));
     if (s == NULL)
@@ -198,7 +205,7 @@ BV_DECLARE(int) bv32_decode_release(bv32_decode_state_t *s)
 }
 /*- End of function --------------------------------------------------------*/
 
-BV_DECLARE(int) bv32_decode_free(bv32_decode_state_t *s)
+BV_DECLARE(int) bv32_decode_free(bv32_decode_state_t *BV_OWNED s)
 {
     free(s);
     return 0;

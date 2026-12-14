@@ -38,7 +38,7 @@
 #define FE  (XOFF + FRSZ)   /* Frame Ending index */
 #define DEV	6
 
-int bv32_refinepitch(Float *x, int cpp, Float *ppt)
+int bv32_refinepitch(Float *BV_BIDI_INDEXABLE x, int cpp, Float *BV_BIDI_INDEXABLE ppt)
 {
     Float cor;
     Float cor2;

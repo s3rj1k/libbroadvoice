@@ -35,14 +35,14 @@
 
 Float	estlevel(
     Float	lg,
-    Float	*level,
-    Float	*lmax,
-    Float	*lmin,
-    Float	*lmean,
-    Float	*x1,
+    Float	*BV_BIDI_INDEXABLE level,
+    Float	*BV_BIDI_INDEXABLE lmax,
+    Float	*BV_BIDI_INDEXABLE lmin,
+    Float	*BV_BIDI_INDEXABLE lmean,
+    Float	*BV_BIDI_INDEXABLE x1,
     int16_t ngfae,
     int16_t nggalgc,
-    Float   *estl_alpha_min)
+    Float   *BV_BIDI_INDEXABLE estl_alpha_min)
 {
     Float	lth;
 

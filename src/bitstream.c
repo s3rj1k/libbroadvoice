@@ -36,7 +36,7 @@
 
 #include "bitstream.h"
 
-void bitstream_put(bitstream_state_t *s, uint8_t **c, uint32_t value, int bits)
+void bitstream_put(bitstream_state_t *BV_BIDI_INDEXABLE s, uint8_t *BV_BIDI_INDEXABLE c, uint32_t value, int bits)
 {
     if (bits < 32)
         value &= ((1U << bits) - 1U);
@@ -49,7 +49,7 @@ void bitstream_put(bitstream_state_t *s, uint8_t **c, uint32_t value, int bits)
         while (s->residue >= 8)
         {
             s->residue -= 8;
-            *(*c)++ = (uint8_t) ((s->bitstream >> s->residue) & 0xFF);
+            c[s->pos++] = (uint8_t) ((s->bitstream >> s->residue) & 0xFF);
         }
         bits = 8;
         value &= 0xFF;
@@ -59,12 +59,12 @@ void bitstream_put(bitstream_state_t *s, uint8_t **c, uint32_t value, int bits)
     while (s->residue >= 8)
     {
         s->residue -= 8;
-        *(*c)++ = (uint8_t) ((s->bitstream >> s->residue) & 0xFF);
+        c[s->pos++] = (uint8_t) ((s->bitstream >> s->residue) & 0xFF);
     }
 }
 /*- End of function --------------------------------------------------------*/
 
-uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits)
+uint32_t bitstream_get(bitstream_state_t *BV_BIDI_INDEXABLE s, const uint8_t *BV_BIDI_INDEXABLE c, int bits)
 {
     uint32_t x;
 
@@ -73,7 +73,7 @@ uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits)
         /* We can't deal with this many bits in one go. Split up the operation */
         while (s->residue < 24)
         {
-            s->bitstream = (s->bitstream << 8) | ((uint32_t) *(*c)++);
+            s->bitstream = (s->bitstream << 8) | ((uint32_t) c[s->pos++]);
             s->residue += 8;
         }
         s->residue -= 24;
@@ -81,7 +81,7 @@ uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits)
         x = ((s->bitstream >> s->residue) & 0xFFFFFF) << bits;
         while (s->residue < bits)
         {
-            s->bitstream = (s->bitstream << 8) | ((uint32_t) *(*c)++);
+            s->bitstream = (s->bitstream << 8) | ((uint32_t) c[s->pos++]);
             s->residue += 8;
         }
         s->residue -= bits;
@@ -91,7 +91,7 @@ uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits)
     {
         while (s->residue < bits)
         {
-            s->bitstream = (s->bitstream << 8) | ((uint32_t) *(*c)++);
+            s->bitstream = (s->bitstream << 8) | ((uint32_t) c[s->pos++]);
             s->residue += 8;
         }
         s->residue -= bits;
@@ -101,22 +101,23 @@ uint32_t bitstream_get(bitstream_state_t *s, const uint8_t **c, int bits)
 }
 /*- End of function --------------------------------------------------------*/
 
-void bitstream_flush(bitstream_state_t *s, uint8_t **c)
+void bitstream_flush(bitstream_state_t *BV_BIDI_INDEXABLE s, uint8_t *BV_BIDI_INDEXABLE c)
 {
     if (s->residue > 0)
     {
-        *(*c)++ = (uint8_t) ((s->bitstream << (8 - s->residue)) & 0xFF);
+        c[s->pos++] = (uint8_t) ((s->bitstream << (8 - s->residue)) & 0xFF);
         s->residue = 0;
     }
 }
 /*- End of function --------------------------------------------------------*/
 
-bitstream_state_t *bitstream_init(bitstream_state_t *s)
+bitstream_state_t *BV_NULLABLE bitstream_init(bitstream_state_t *BV_BIDI_INDEXABLE s)
 {
     if (s == NULL)
         return NULL;
     s->bitstream = 0;
     s->residue = 0;
+    s->pos = 0;
     return s;
 }
 /*- End of function --------------------------------------------------------*/

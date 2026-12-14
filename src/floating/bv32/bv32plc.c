@@ -41,7 +41,7 @@
 #include "bv32strct.h"
 #include "broadvoice/broadvoice.h"
 
-BV_DECLARE(int) bv32_fillin(bv32_decode_state_t *ds, int16_t amp[], int len)
+BV_DECLARE(int) bv32_fillin(bv32_decode_state_t *ds, int16_t *BV_COUNTED_BY(BV32_FRAME_LEN) amp, int len)
 {
     int n;
     int i_sf;

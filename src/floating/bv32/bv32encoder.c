@@ -41,14 +41,21 @@
 #include "bitpack32.h"
 #include "broadvoice/broadvoice.h"
 
-BV_DECLARE(bv32_encode_state_t *) bv32_encode_init(bv32_encode_state_t *s)
+BV_DECLARE(bv32_encode_state_t *BV_NULLABLE) bv32_encode_init(bv32_encode_state_t *BV_NULLABLE s)
 {
     int k;
 
     if (s == NULL)
     {
+#if defined(BV_BOUNDS_SAFETY)
+        /* Safe C cannot express a result that is either the caller's storage
+           or a new allocation, so a library built with it only allocates in
+           bv32_encode_new(). */
+        return NULL;
+#else
         if ((s = (bv32_encode_state_t *) malloc(sizeof(*s))) == NULL)
             return NULL;
+#endif
     }
     Fzero(s->lgpm, LGPORDER);
     s->allast[0] = 1.0;
@@ -80,8 +87,8 @@ BV_DECLARE(bv32_encode_state_t *) bv32_encode_init(bv32_encode_state_t *s)
 }
 
 BV_DECLARE(int) bv32_encode(bv32_encode_state_t *cs,
-                            uint8_t *out,
-                            const int16_t amp[],
+                            uint8_t *BV_COUNTED_BY(len/4) out,
+                            const int16_t *BV_COUNTED_BY(len) amp,
                             int len)
 {
     Float x[LX];
@@ -110,6 +117,7 @@ BV_DECLARE(int) bv32_encode(bv32_encode_state_t *cs,
     struct BV32_Bit_Stream bs;
     int ii;
     int outlen;
+    uint8_t *outp = out;
 
     outlen = 0;
     for (ii = 0;  ii < len;  ii += FRSZ)
@@ -207,17 +215,17 @@ BV_DECLARE(int) bv32_encode(bv32_encode_state_t *cs,
         /* update state memory */
         Fcopy(cs->dq, dq + FRSZ, XOFF);
         Fcopy(cs->lsplast, lspq, LPCO);
-        i = bv32_bitpack(out, &bs);
-        out += i;
+        i = bv32_bitpack(outp, &bs);
+        outp += i;
         outlen += i;
     }
     return outlen;
 }
 /*- End of function --------------------------------------------------------*/
 
-BV_DECLARE(bv32_encode_state_t *) bv32_encode_new(void)
+BV_DECLARE(bv32_encode_state_t *BV_OWNED BV_NULLABLE) bv32_encode_new(void)
 {
-    bv32_encode_state_t *s;
+    bv32_encode_state_t *BV_OWNED BV_NULLABLE s;
 
     s = (bv32_encode_state_t *) malloc(sizeof(*s));
     if (s == NULL)
@@ -234,7 +242,7 @@ BV_DECLARE(int) bv32_encode_release(bv32_encode_state_t *s)
 }
 /*- End of function --------------------------------------------------------*/
 
-BV_DECLARE(int) bv32_encode_free(bv32_encode_state_t *s)
+BV_DECLARE(int) bv32_encode_free(bv32_encode_state_t *BV_OWNED s)
 {
     free(s);
     return 0;

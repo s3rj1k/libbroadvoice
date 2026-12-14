@@ -35,13 +35,13 @@
 #include "bv16strct.h"
 #include "bv16externs.h"
 
-Float gaindec(Float *lgq,
+Float gaindec(Float *BV_BIDI_INDEXABLE lgq,
               int16_t gidx,
-              Float *lgpm,
-              Float *prevlg,		/* previous log gains (last two frames) */
+              Float *BV_BIDI_INDEXABLE lgpm,
+              Float *BV_BIDI_INDEXABLE prevlg,		/* previous log gains (last two frames) */
               Float level,
-              int16_t *nggalgc,
-              Float *lg_el)
+              int16_t *BV_BIDI_INDEXABLE nggalgc,
+              Float *BV_BIDI_INDEXABLE lg_el)
 {
     Float gainq;
     Float elg;
@@ -119,7 +119,7 @@ Float gaindec(Float *lgq,
 }
 
 Float gaindec_fe(Float lgq_last,
-                 Float *lgpm)
+                 Float *BV_BIDI_INDEXABLE lgpm)
 {
     Float elg;
     int i;
@@ -138,8 +138,8 @@ Float gaindec_fe(Float lgq_last,
 }
 
 void gainplc(Float E,
-             Float *lgeqm,
-             Float *lgqm)
+             Float *BV_BIDI_INDEXABLE lgeqm,
+             Float *BV_BIDI_INDEXABLE lgqm)
 {
     int k;
     Float pe;

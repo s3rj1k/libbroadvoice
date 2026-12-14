@@ -34,7 +34,7 @@
 //#include "bv16cnst.h"
 #include "bvcommon.h"
 
-void stblz_lsp(Float *lsp, int order)
+void stblz_lsp(Float *BV_COUNTED_BY(order) lsp, int order)
 {
 
     /* This function orders the lsp to prevent      */

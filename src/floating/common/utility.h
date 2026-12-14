@@ -26,7 +26,7 @@
 
 #include "typedef.h"
 
-extern void Fcopy(Float *y, Float *x, int size);
-extern void Fzero(Float *x, int size);
-extern void F2s(int16_t *s, Float *f, int size);
+extern void Fcopy(Float *BV_COUNTED_BY(size) y, Float *BV_COUNTED_BY(size) x, int size);
+extern void Fzero(Float *BV_COUNTED_BY(size) x, int size);
+extern void F2s(int16_t *BV_COUNTED_BY(size) s, Float *BV_COUNTED_BY(size) f, int size);
 

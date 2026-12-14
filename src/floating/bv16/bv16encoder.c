@@ -41,14 +41,21 @@
 #include "bitpack16.h"
 #include "broadvoice/broadvoice.h"
 
-BV_DECLARE(bv16_encode_state_t *) bv16_encode_init(bv16_encode_state_t *s)
+BV_DECLARE(bv16_encode_state_t *BV_NULLABLE) bv16_encode_init(bv16_encode_state_t *BV_NULLABLE s)
 {
     int k;
 
     if (s == NULL)
     {
+#if defined(BV_BOUNDS_SAFETY)
+        /* Safe C cannot express a result that is either the caller's storage
+           or a new allocation, so a library built with it only allocates in
+           bv16_encode_new(). */
+        return NULL;
+#else
         if ((s = (bv16_encode_state_t *) malloc(sizeof(*s))) == NULL)
             return NULL;
+#endif
     }
     Fzero(s->lgpm, LGPORDER);
     s->old_A[0] = 1.0;
@@ -80,9 +87,9 @@ BV_DECLARE(bv16_encode_state_t *) bv16_encode_init(bv16_encode_state_t *s)
 }
 /*- End of function --------------------------------------------------------*/
 
-BV_DECLARE(bv16_encode_state_t *) bv16_encode_new(void)
+BV_DECLARE(bv16_encode_state_t *BV_OWNED BV_NULLABLE) bv16_encode_new(void)
 {
-    bv16_encode_state_t *s;
+    bv16_encode_state_t *BV_OWNED BV_NULLABLE s;
 
     s = (bv16_encode_state_t *) malloc(sizeof(*s));
     if (s == NULL)
@@ -93,8 +100,8 @@ BV_DECLARE(bv16_encode_state_t *) bv16_encode_new(void)
 /*- End of function --------------------------------------------------------*/
 
 BV_DECLARE(int) bv16_encode(bv16_encode_state_t *cs,
-                            uint8_t *out,
-                            const int16_t amp[],
+                            uint8_t *BV_COUNTED_BY(len/4) out,
+                            const int16_t *BV_COUNTED_BY(len) amp,
                             int len)
 {
     Float x[LX];			/* Signal buffer */
@@ -120,6 +127,7 @@ BV_DECLARE(int) bv16_encode(bv16_encode_state_t *cs,
     struct BV16_Bit_Stream bs;
     int ii;
     int outlen;
+    uint8_t *outp = out;
 
     outlen = 0;
     for (ii = 0;  ii < len;  ii += FRSZ)
@@ -219,8 +227,8 @@ BV_DECLARE(int) bv16_encode(bv16_encode_state_t *cs,
         /* Update state memory */
         Fcopy(dq + XOFF, cs->ltsym + MAXPP1, FRSZ);
         Fcopy(cs->dq, dq + FRSZ, XOFF);
-        i = bv16_bitpack(out, &bs);
-        out += i;
+        i = bv16_bitpack(outp, &bs);
+        outp += i;
         outlen += i;
     }
     return outlen;
@@ -234,7 +242,7 @@ BV_DECLARE(int) bv16_encode_release(bv16_encode_state_t *s)
 }
 /*- End of function --------------------------------------------------------*/
 
-BV_DECLARE(int) bv16_encode_free(bv16_encode_state_t *s)
+BV_DECLARE(int) bv16_encode_free(bv16_encode_state_t *BV_OWNED s)
 {
     free(s);
     return 0;

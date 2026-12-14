@@ -47,24 +47,24 @@ Test(bitstream, init_resets_state)
 
     s.bitstream = 0xDEADBEEF;
     s.residue = 5;
+    s.pos = 7;
     cr_assert_eq(bitstream_init(&s), &s);
     cr_assert_eq(s.bitstream, 0);
     cr_assert_eq(s.residue, 0);
+    cr_assert_eq(s.pos, 0);
 }
 
 Test(bitstream, put_is_msb_first)
 {
     bitstream_state_t s;
     uint8_t buf[4];
-    uint8_t *p;
 
     memset(buf, 0, sizeof(buf));
-    p = buf;
     bitstream_init(&s);
-    bitstream_put(&s, &p, 0x5, 3);      /* 101 */
-    bitstream_put(&s, &p, 0x1F, 5);     /* 11111 */
-    bitstream_put(&s, &p, 0x3C, 8);     /* 00111100 */
-    cr_assert_eq(p - buf, 2);
+    bitstream_put(&s, buf, 0x5, 3);      /* 101 */
+    bitstream_put(&s, buf, 0x1F, 5);     /* 11111 */
+    bitstream_put(&s, buf, 0x3C, 8);     /* 00111100 */
+    cr_assert_eq(s.pos, 2);
     cr_assert_eq(buf[0], 0xBF);
     cr_assert_eq(buf[1], 0x3C);
 }
@@ -73,13 +73,11 @@ Test(bitstream, put_masks_excess_value_bits)
 {
     bitstream_state_t s;
     uint8_t buf[1];
-    uint8_t *p;
 
-    p = buf;
     bitstream_init(&s);
-    bitstream_put(&s, &p, 0xFFFFFFF0, 4);   /* only the low 4 bits (0000) count */
-    bitstream_put(&s, &p, 0xF, 4);
-    cr_assert_eq(p - buf, 1);
+    bitstream_put(&s, buf, 0xFFFFFFF0, 4);   /* only the low 4 bits (0000) count */
+    bitstream_put(&s, buf, 0xF, 4);
+    cr_assert_eq(s.pos, 1);
     cr_assert_eq(buf[0], 0x0F);
 }
 
@@ -87,21 +85,19 @@ Test(bitstream, flush_pads_partial_byte)
 {
     bitstream_state_t s;
     uint8_t buf[2];
-    uint8_t *p;
 
     memset(buf, 0, sizeof(buf));
-    p = buf;
     bitstream_init(&s);
-    bitstream_put(&s, &p, 0x5, 3);
-    cr_assert_eq(p - buf, 0);
-    bitstream_flush(&s, &p);
-    cr_assert_eq(p - buf, 1);
+    bitstream_put(&s, buf, 0x5, 3);
+    cr_assert_eq(s.pos, 0);
+    bitstream_flush(&s, buf);
+    cr_assert_eq(s.pos, 1);
     cr_assert_eq(buf[0], 0xA0);
     cr_assert_eq(s.residue, 0);
 
     /* Flushing an empty stream writes nothing */
-    bitstream_flush(&s, &p);
-    cr_assert_eq(p - buf, 1);
+    bitstream_flush(&s, buf);
+    cr_assert_eq(s.pos, 1);
 }
 
 Test(bitstream, wide_fields_round_trip)
@@ -111,28 +107,26 @@ Test(bitstream, wide_fields_round_trip)
     static const int widths[] = {32, 32, 25, 32, 25, 31};
     bitstream_state_t s;
     uint8_t buf[64];
-    uint8_t *p;
-    const uint8_t *q;
     size_t i;
+    int written;
 
-    p = buf;
     bitstream_init(&s);
     for (i = 0;  i < sizeof(values)/sizeof(values[0]);  i++)
     {
-        bitstream_put(&s, &p, 0x2, 3);             /* misalign subsequent fields */
-        bitstream_put(&s, &p, values[i], widths[i]);
+        bitstream_put(&s, buf, 0x2, 3);             /* misalign subsequent fields */
+        bitstream_put(&s, buf, values[i], widths[i]);
     }
-    bitstream_flush(&s, &p);
+    bitstream_flush(&s, buf);
+    written = s.pos;
 
-    q = buf;
     bitstream_init(&s);
     for (i = 0;  i < sizeof(values)/sizeof(values[0]);  i++)
     {
-        cr_assert_eq(bitstream_get(&s, &q, 3), 0x2);
-        cr_assert_eq(bitstream_get(&s, &q, widths[i]), values[i] & mask(widths[i]),
+        cr_assert_eq(bitstream_get(&s, buf, 3), 0x2);
+        cr_assert_eq(bitstream_get(&s, buf, widths[i]), values[i] & mask(widths[i]),
                      "field %zu: %d-bit value mismatch", i, widths[i]);
     }
-    cr_assert_eq(q, p, "reader and writer disagree on stream length");
+    cr_assert_eq(s.pos, written, "reader and writer disagree on stream length");
 }
 
 Test(bitstream, random_fields_round_trip)
@@ -143,8 +137,7 @@ Test(bitstream, random_fields_round_trip)
     static uint8_t buf[FIELDS*4 + 4];
     bitstream_state_t s;
     uint32_t seed;
-    uint8_t *p;
-    const uint8_t *q;
+    int written;
     int i;
 
     seed = 1;
@@ -156,18 +149,18 @@ Test(bitstream, random_fields_round_trip)
         values[i] = seed;
     }
 
-    p = buf;
     bitstream_init(&s);
     for (i = 0;  i < FIELDS;  i++)
-        bitstream_put(&s, &p, values[i], widths[i]);
-    bitstream_flush(&s, &p);
+        bitstream_put(&s, buf, values[i], widths[i]);
+    bitstream_flush(&s, buf);
+    written = s.pos;
 
-    q = buf;
     bitstream_init(&s);
     for (i = 0;  i < FIELDS;  i++)
     {
-        cr_assert_eq(bitstream_get(&s, &q, widths[i]), values[i] & mask(widths[i]),
+        cr_assert_eq(bitstream_get(&s, buf, widths[i]), values[i] & mask(widths[i]),
                      "field %d: %d-bit value mismatch", i, widths[i]);
     }
+    cr_assert_eq(s.pos, written, "reader and writer disagree on stream length");
 }
 /*- End of file ------------------------------------------------------------*/

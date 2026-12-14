@@ -34,9 +34,9 @@
 #include "bvcommon.h"
 
 /*  Levinson-Durbin recursion */
-void Levinson(Float *r,         /* (i): autocorrelation coefficients */
-              Float *a,	        /* (o): LPC coefficients */
-              Float *old_a,	    /* (i/o): LPC coefficients of previous frame */
+void Levinson(Float *BV_COUNTED_BY(m + 1) r,         /* (i): autocorrelation coefficients */
+              Float *BV_COUNTED_BY(m + 1) a,	        /* (o): LPC coefficients */
+              Float *BV_COUNTED_BY(m + 1) old_a,	    /* (i/o): LPC coefficients of previous frame */
               int m)	        /* (i): LPC order */
 {
     Float alpha;

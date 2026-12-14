@@ -47,6 +47,8 @@
 #define BV_DECLARE_DATA                 /**/
 #endif
 
+#include <broadvoice/bounds.h>
+
 typedef struct bv16_encode_state_s bv16_encode_state_t;
 typedef struct bv16_decode_state_s bv16_decode_state_t;
 typedef struct bv32_encode_state_s bv32_encode_state_t;
@@ -60,72 +62,84 @@ extern "C"
 {
 #endif
 
-BV_DECLARE(bv16_encode_state_t *) bv16_encode_init(bv16_encode_state_t *s);
+/*! Initialise the state in s, which the caller provides and keeps owning.
+    With s == NULL the state is allocated instead, except in a library built
+    with Safe C, where bv16_encode_new() must be used for that. */
+BV_DECLARE(bv16_encode_state_t *BV_NULLABLE) bv16_encode_init(bv16_encode_state_t *BV_NULLABLE s);
 
 /*! Allocate and initialise a state; release it with bv16_encode_free(). */
-BV_DECLARE(bv16_encode_state_t *) bv16_encode_new(void);
+BV_DECLARE(bv16_encode_state_t *BV_OWNED BV_NULLABLE) bv16_encode_new(void);
 
 BV_DECLARE(int) bv16_encode(bv16_encode_state_t *cs,
-                            uint8_t *out,
-                            const int16_t amp[],
+                            uint8_t *BV_COUNTED_BY(len/4) out,
+                            const int16_t *BV_COUNTED_BY(len) amp,
                             int len);
 
 BV_DECLARE(int) bv16_encode_release(bv16_encode_state_t *s);
 
-BV_DECLARE(int) bv16_encode_free(bv16_encode_state_t *s);
+BV_DECLARE(int) bv16_encode_free(bv16_encode_state_t *BV_OWNED s);
 
     
-BV_DECLARE(bv16_decode_state_t *) bv16_decode_init(bv16_decode_state_t *s);
+/*! Initialise the state in s, which the caller provides and keeps owning.
+    With s == NULL the state is allocated instead, except in a library built
+    with Safe C, where bv16_decode_new() must be used for that. */
+BV_DECLARE(bv16_decode_state_t *BV_NULLABLE) bv16_decode_init(bv16_decode_state_t *BV_NULLABLE s);
 
 /*! Allocate and initialise a state; release it with bv16_decode_free(). */
-BV_DECLARE(bv16_decode_state_t *) bv16_decode_new(void);
+BV_DECLARE(bv16_decode_state_t *BV_OWNED BV_NULLABLE) bv16_decode_new(void);
 
 BV_DECLARE(int) bv16_decode(bv16_decode_state_t *s,
-                            int16_t amp[],
-                            const uint8_t *in,
+                            int16_t *BV_COUNTED_BY(len*4) amp,
+                            const uint8_t *BV_COUNTED_BY(len) in,
                             int len);
 
 BV_DECLARE(int) bv16_fillin(bv16_decode_state_t *s,
-                            int16_t amp[],
+                            int16_t *BV_COUNTED_BY(BV16_FRAME_LEN) amp,
                             int len);
 
 BV_DECLARE(int) bv16_decode_release(bv16_decode_state_t *s);
 
-BV_DECLARE(int) bv16_decode_free(bv16_decode_state_t *s);
+BV_DECLARE(int) bv16_decode_free(bv16_decode_state_t *BV_OWNED s);
 
 
-BV_DECLARE(bv32_encode_state_t *) bv32_encode_init(bv32_encode_state_t *s);
+/*! Initialise the state in s, which the caller provides and keeps owning.
+    With s == NULL the state is allocated instead, except in a library built
+    with Safe C, where bv32_encode_new() must be used for that. */
+BV_DECLARE(bv32_encode_state_t *BV_NULLABLE) bv32_encode_init(bv32_encode_state_t *BV_NULLABLE s);
 
 /*! Allocate and initialise a state; release it with bv32_encode_free(). */
-BV_DECLARE(bv32_encode_state_t *) bv32_encode_new(void);
+BV_DECLARE(bv32_encode_state_t *BV_OWNED BV_NULLABLE) bv32_encode_new(void);
 
 BV_DECLARE(int) bv32_encode(bv32_encode_state_t *s,
-                            uint8_t *out,
-                            const int16_t amp[],
+                            uint8_t *BV_COUNTED_BY(len/4) out,
+                            const int16_t *BV_COUNTED_BY(len) amp,
                             int len);
 
 BV_DECLARE(int) bv32_encode_release(bv32_encode_state_t *s);
 
-BV_DECLARE(int) bv32_encode_free(bv32_encode_state_t *s);
+BV_DECLARE(int) bv32_encode_free(bv32_encode_state_t *BV_OWNED s);
 
 
-BV_DECLARE(bv32_decode_state_t *) bv32_decode_init(bv32_decode_state_t *s);
+/*! Initialise the state in s, which the caller provides and keeps owning.
+    With s == NULL the state is allocated instead, except in a library built
+    with Safe C, where bv32_decode_new() must be used for that. */
+BV_DECLARE(bv32_decode_state_t *BV_NULLABLE) bv32_decode_init(bv32_decode_state_t *BV_NULLABLE s);
 
 /*! Allocate and initialise a state; release it with bv32_decode_free(). */
-BV_DECLARE(bv32_decode_state_t *) bv32_decode_new(void);
+BV_DECLARE(bv32_decode_state_t *BV_OWNED BV_NULLABLE) bv32_decode_new(void);
 
 BV_DECLARE(int) bv32_decode(bv32_decode_state_t *s,
-                            int16_t amp[],
-                            const uint8_t *in,
+                            int16_t *BV_COUNTED_BY(len*4) amp,
+                            const uint8_t *BV_COUNTED_BY(len) in,
                             int len);
 
-BV_DECLARE(int) bv32_fillin(bv32_decode_state_t *ds, 
-                            int16_t amp[],
+BV_DECLARE(int) bv32_fillin(bv32_decode_state_t *ds,
+                            int16_t *BV_COUNTED_BY(BV32_FRAME_LEN) amp,
                             int len);
 
 BV_DECLARE(int) bv32_decode_release(bv32_decode_state_t *s);
 
-BV_DECLARE(int) bv32_decode_free(bv32_decode_state_t *s);
+BV_DECLARE(int) bv32_decode_free(bv32_decode_state_t *BV_OWNED s);
 
 #if defined(__cplusplus)
 }

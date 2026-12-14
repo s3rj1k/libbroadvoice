@@ -35,12 +35,12 @@
 #include "bv32externs.h"
 #include "bvcommon.h"
 
-static void vqdec(Float *, int16_t, const Float *, int);
+static void vqdec(Float *BV_BIDI_INDEXABLE , int16_t, const Float *BV_BIDI_INDEXABLE , int);
 
-void bv32_lspdec(Float *lspq,
-                 int16_t *lspidx,
-                 Float *lsppm,
-                 Float *lspq_last)
+void bv32_lspdec(Float *BV_BIDI_INDEXABLE lspq,
+                 int16_t *BV_BIDI_INDEXABLE lspidx,
+                 Float *BV_BIDI_INDEXABLE lsppm,
+                 Float *BV_BIDI_INDEXABLE lspq_last)
 {
     Float elsp[LPCO];
     Float lspe[LPCO];
@@ -117,9 +117,9 @@ void bv32_lspdec(Float *lspq,
     stblz_lsp(lspq, LPCO);
 }
 
-static void vqdec(Float *xq,       /* VQ output vector (quantized version of input vector) */
+static void vqdec(Float *BV_BIDI_INDEXABLE xq,       /* VQ output vector (quantized version of input vector) */
                   int16_t idx,     /* VQ codebook index for the nearest neighbor */
-                  const Float *cb, /* VQ codebook */
+                  const Float *BV_BIDI_INDEXABLE cb, /* VQ codebook */
                   int vdim)        /* vector dimension */
 {
     int j;
@@ -131,8 +131,8 @@ static void vqdec(Float *xq,       /* VQ output vector (quantized version of inp
 }
 
 
-void bv32_lspplc(Float *lspq,
-                 Float *lsppm)
+void bv32_lspplc(Float *BV_BIDI_INDEXABLE lspq,
+                 Float *BV_BIDI_INDEXABLE lsppm)
 {
     Float elsp[LPCO];
     Float a0;

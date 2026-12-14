@@ -36,19 +36,19 @@
 #include "bvcommon.h"
 #include "bv16externs.h"
 
-void excquan(int16_t *idx, /* quantizer codebook index for uq[] vector */
-             Float *s,     /* input speech signal vector */
-             Float *aq,    /* int16_t-term predictor coefficient array */
-             Float *fsz,   /* int16_t-term noise feedback filter - numerator */
-             Float *fsp,   /* int16_t-term noise feedback filter - denominator */
-             Float *b,     /* coefficient of 3-tap pitch predictor */
+void excquan(int16_t *BV_BIDI_INDEXABLE idx, /* quantizer codebook index for uq[] vector */
+             Float *BV_BIDI_INDEXABLE s,     /* input speech signal vector */
+             Float *BV_BIDI_INDEXABLE aq,    /* int16_t-term predictor coefficient array */
+             Float *BV_BIDI_INDEXABLE fsz,   /* int16_t-term noise feedback filter - numerator */
+             Float *BV_BIDI_INDEXABLE fsp,   /* int16_t-term noise feedback filter - denominator */
+             Float *BV_BIDI_INDEXABLE b,     /* coefficient of 3-tap pitch predictor */
              Float beta,   /* coefficient of 1-tap LT noise feedback filter */
-             Float *stsym, /* int16_t-term synthesis filter memory */
-             Float *ltsym, /* long-term synthesis filter memory */
-             Float *ltnfm, /* long-term noise feedback filter memory */
-             Float *stnfz,
-             Float *stnfp,
-             Float *cb,    /* scalar quantizer codebook */
+             Float *BV_BIDI_INDEXABLE stsym, /* int16_t-term synthesis filter memory */
+             Float *BV_BIDI_INDEXABLE ltsym, /* long-term synthesis filter memory */
+             Float *BV_BIDI_INDEXABLE ltnfm, /* long-term noise feedback filter memory */
+             Float *BV_BIDI_INDEXABLE stnfz,
+             Float *BV_BIDI_INDEXABLE stnfp,
+             Float *BV_BIDI_INDEXABLE cb,    /* scalar quantizer codebook */
              int pp)       /* pitch period */
 {
     Float qzir[VDIM];               /* Zero-input response */
@@ -62,12 +62,15 @@ void excquan(int16_t *idx, /* quantizer codebook index for uq[] vector */
     Float a1;
     Float a2;
     Float *fp1;
+    Float *fps = &buf1[LPCO];  /* synthesis filter memory; only buf1[] */
     Float *fp2;
     Float *fp3;
     Float *fp4;
     Float sign;
     Float *fpa;
     Float *fpb;
+    Float *fpz = &buf2[NSTORDER];  /* noise feedback memories; only buf2[] */
+    Float *fpp = &buf3[NSTORDER];  /* and buf3[] */
     Float ltfv[VDIM];
     Float ppv[VDIM];
     int i;
@@ -264,27 +267,27 @@ void excquan(int16_t *idx, /* quantizer codebook index for uq[] vector */
 
             /* int16_t-term prediction */
             a0 = 0.0;
-            fp1 = &buf1[n];
+            fps = &buf1[n];
             for (i = LPCO;  i > 0;  i--)
-                a0 -= *fp1++ * aq[i];
+                a0 -= *fps++ * aq[i];
 
             /* Update memory of int16_t-term synthesis filter */
-            *fp1++ = a0 + *fp3;
+            *fps++ = a0 + *fp3;
 
             /* int16_t-term pole-zero noise feedback filter */
-            fpa = &buf2[n];
-            fpb = &buf3[n];
+            fpz = &buf2[n];
+            fpp = &buf3[n];
             a1 = 0.0;
             for (i = NSTORDER;  i > 0;  i--)
-                a1 += ((*fpa++ * fsz[i]) - (*fpb++ * fsp[i]));
+                a1 += ((*fpz++ * fsz[i]) - (*fpp++ * fsp[i]));
 
             /* Update memory of pole section of noise feedback filter */
-            *fpb++ = a1;
+            *fpp++ = a1;
 
             v = s[n] - a0 - a1;
 
             /* Update memory of zero section of noise feedback filter */
-            *fpa++ = v - *fp3++;
+            *fpz++ = v - *fp3++;
 
             /* Update memory of long-term noise feedback filter */
             *fp4++ = v - *p_ltfv++ - *p_uq++;
@@ -293,12 +296,12 @@ void excquan(int16_t *idx, /* quantizer codebook index for uq[] vector */
 
     /* Update short-term predictor and noise feedback filter memories after subframe */
     for (i = 0;  i < LPCO;  i++)
-        stsym[i] = *--fp1;
+        stsym[i] = *--fps;
 
     for (i = 0;  i < NSTORDER;  i++)
     {
-        stnfz[i] = *--fpa;
-        stnfp[i] = *--fpb;
+        stnfz[i] = *--fpz;
+        stnfp[i] = *--fpp;
     }
 
     /* update long-term predictor and noise feedback filter memories after subframe */

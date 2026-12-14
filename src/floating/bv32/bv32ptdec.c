@@ -33,7 +33,7 @@
 #include "typedef.h"
 #include "bv32externs.h"
 
-void bv32_pp3dec(int16_t idx, Float *b)
+void bv32_pp3dec(int16_t idx, Float *BV_BIDI_INDEXABLE b)
 {
     const Float *fp;
     int	i;
