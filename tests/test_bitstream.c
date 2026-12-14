@@ -106,8 +106,9 @@ Test(bitstream, flush_pads_partial_byte)
 
 Test(bitstream, wide_fields_round_trip)
 {
-    static const uint32_t values[] = {0x12345678U, 0xFFFFFFFFU, 0x00000001U, 0x80000000U, 0x01ABCDEFU};
-    static const int widths[] = {32, 32, 25, 32, 25};
+    /* Includes a 31-bit field: building its mask must not shift into the sign bit */
+    static const uint32_t values[] = {0x12345678U, 0xFFFFFFFFU, 0x00000001U, 0x80000000U, 0x01ABCDEFU, 0x7FFFFFFFU};
+    static const int widths[] = {32, 32, 25, 32, 25, 31};
     bitstream_state_t s;
     uint8_t buf[64];
     uint8_t *p;
