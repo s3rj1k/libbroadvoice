@@ -1,0 +1,48 @@
+# C symbols the C3 libraries export, one per line. The shared library
+# exports nothing else (see the Makefile).
+#
+# Public API (src/broadvoice/broadvoice.h)
+bv16_decode
+bv16_decode_free
+bv16_decode_init
+bv16_decode_new
+bv16_decode_release
+bv16_encode
+bv16_encode_free
+bv16_encode_init
+bv16_encode_new
+bv16_encode_release
+bv16_fillin
+bv32_decode
+bv32_decode_free
+bv32_decode_init
+bv32_decode_new
+bv32_decode_release
+bv32_encode
+bv32_encode_free
+bv32_encode_init
+bv32_encode_new
+bv32_encode_release
+bv32_fillin
+#
+# Internal functions and tables the C test suite calls or replaces
+Levinson
+a2lsp
+apfilter
+azfilter
+bitstream_flush
+bitstream_get
+bitstream_init
+bitstream_put
+bv16_pp9cb
+bv32_bitpack
+bv32_gaindec
+bv32_gainquan
+bv32_lspquan
+bv32_pp9cb
+gaindec
+gaindec_fe
+gainquan
+lspquan
+stblchck
+stblz_lsp

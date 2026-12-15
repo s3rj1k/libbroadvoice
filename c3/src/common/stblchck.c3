@@ -26,27 +26,16 @@ module broadvoice;
  * $Id: stblchck.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
-
-fn int stblchck(Float* x, int vdim) @export("stblchck")
+<*
+ True if x is a stable LSP (sub)vector: non-negative and in order.
+*>
+fn bool stblchck(Float[] x)
 {
-    int k;
-    int stbl;
-
-    if (x[0] < 0.0)
+    if (x[0] < 0.0) return false;
+    bool stable = true;
+    for (int k = 1; k < (int)x.len; k++)
     {
-        stbl = 0;
+        if (x[k] - x[k - 1] < 0.0) stable = false;
     }
-    else
-    {
-        stbl = 1;
-        for (k = 1;  k < vdim;  k++)
-        {
-            if (x[k] - x[k-1] < 0.0)
-            {
-                stbl = 0;
-            }
-        }
-    }
-    return stbl;
+    return stable;
 }

@@ -26,82 +26,68 @@ module broadvoice::bv32;
  * $Id: bv32plc.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Conceal a lost frame: synthesize each subframe from noise shaped by the
+ last good frame's pitch and LPC filters, fading out over long losses.
+ Returns the number of samples written, FRSZ.
 
-fn int bv32_fillin(Bv32DecodeState* ds,
-                   short* amp,
-                   int len) @export("bv32_fillin")
+ @param [out] amp : "the concealment samples"
+ @require amp.len >= FRSZ
+*>
+fn usz Decoder.fillin(&self, short[] amp)
 {
-    int n;
-    int i_sf;
-    Float[SFRSZ] r;        /* random excitation */
-    Float e_;
-    Float gain;
-    Float tmp;
-    Float[SFRSZ] xq;
-    Float[LTMOFF + FRSZ] d;	/* long-term synthesis filter memory */
+    Float[SFRSZ] r @noinit;             /* random excitation */
+    Float[SFRSZ] xq @noinit;
+    Float[LTMOFF + FRSZ] d @noinit;     /* long-term synthesis filter memory */
 
-    (void) len;   /* always produces exactly one frame */
+    d[:LTMOFF] = self.ltsym[..];
 
-    /************************************************************/
-    /*                 Copy decoder state memory                */
-    /************************************************************/
-    fcopy(&d[0], &ds.ltsym[0], LTMOFF); /* excitation */
+    // count consecutive lost frames
+    if (self.cfecount < HOLDPLCG + ATTNPLCG - 1) self.cfecount++;
 
-    /************************************************************/
-    /*        Update counter of consecutive list frames         */
-    /************************************************************/
-    if (ds.cfecount < HOLDPLCG + ATTNPLCG - 1)
+    int pp = self.pp_last;
+    for (int i_sf = 0; i_sf < FECNSF; i_sf++)
     {
-        ds.cfecount++;
-    }
-
-    /* loop over subframes */
-    for (i_sf = 0;  i_sf < FECNSF;  i_sf++)
-    {
-        /* Generate Unscaled Excitation */
-        e_ = 0.0;
-        for (n = 0;  n < SFRSZ;  n++)
+        // unscaled excitation
+        Float e = 0.0;
+        for (int n = 0; n < SFRSZ; n++)
         {
-            ds.idum = (uint) (1664525L*ds.idum + 1013904223L);
-            r[n] = (Float)(ds.idum >> 16) - 32767.0;
-            e_ += r[n] * r[n];
+            self.idum = 1664525 * self.idum + 1013904223;
+            r[n] = (Float)(self.idum >> 16) - 32767.0;
+            e += r[n] * r[n];
         }
 
-        /* Calculate Scaling */
-        ds.scplcg = SCPLCG_A + SCPLCG_B * ds.per;
-        if (ds.scplcg > SCPLCGMAX)
+        // scaling
+        self.scplcg = SCPLCG_A + SCPLCG_B * self.per;
+        if (self.scplcg > SCPLCGMAX)
         {
-            ds.scplcg = SCPLCGMAX;
+            self.scplcg = SCPLCGMAX;
         }
-        else if (ds.scplcg < SCPLCGMIN)
-{
-    ds.scplcg = SCPLCGMIN;
-}
-        gain = ds.scplcg * sqrt(ds.e_/e_);
-
-        /* Long-term synthesis filter */
-        for (n = 0;  n < SFRSZ;  n++)
+        else if (self.scplcg < SCPLCGMIN)
         {
-            d[LTMOFF+i_sf*SFRSZ+n] = gain * r[n];
-            d[LTMOFF+i_sf*SFRSZ+n] += ds.bq_last[0] * d[LTMOFF+i_sf*SFRSZ+n-ds.pp_last+1];
-            d[LTMOFF+i_sf*SFRSZ+n] += ds.bq_last[1] * d[LTMOFF+i_sf*SFRSZ+n-ds.pp_last];
-            d[LTMOFF+i_sf*SFRSZ+n] += ds.bq_last[2] * d[LTMOFF+i_sf*SFRSZ+n-ds.pp_last-1];
+            self.scplcg = SCPLCGMIN;
+        }
+        Float gain = self.scplcg * sqrt(self.e / e);
+
+        // long-term synthesis filter
+        int o = LTMOFF + i_sf * SFRSZ;
+        for (int n = 0; n < SFRSZ; n++)
+        {
+            d[o + n] = gain * r[n];
+            d[o + n] += self.bq_last[0] * d[o + n - pp + 1];
+            d[o + n] += self.bq_last[1] * d[o + n - pp];
+            d[o + n] += self.bq_last[2] * d[o + n - pp - 1];
         }
 
-        /************************************************************/
-        /*                Short-term synthesis filter               */
-        /************************************************************/
-        apfilter(&ds.atplc[0], LPCO, &d[0]+i_sf*SFRSZ+LTMOFF, &xq[0], SFRSZ, &ds.stsym[0], 1);
+        // short-term synthesis filter
+        apfilter(&self.atplc, d[o:SFRSZ], &xq, &self.stsym, true);
 
-        /**********************************************************/
-        /*                    De-emphasis filter                  */
-        /**********************************************************/
-        for (n = 0;  n < SFRSZ;  n++)
+        // de-emphasis, rounding and saturation to 16 bits
+        for (int n = 0; n < SFRSZ; n++)
         {
-            tmp = xq[n] + PEAPFC*ds.dezfm[0] - PEAZFC*ds.depfm[0];
-            ds.dezfm[0] = xq[n];
-            ds.depfm[0] = tmp;
+            Float tmp = xq[n] + PEAPFC * self.dezfm[0] - PEAZFC * self.depfm[0];
+            self.dezfm[0] = xq[n];
+            self.depfm[0] = tmp;
             if (tmp >= 0)
             {
                 tmp += 0.5;
@@ -110,47 +96,33 @@ fn int bv32_fillin(Bv32DecodeState* ds,
             {
                 tmp -= 0.5;
             }
-
             if (tmp > 32767.0)
             {
                 tmp = 32767.0;
             }
             else if (tmp < -32768.0)
-{
-    tmp = -32768.0;
-}
-            amp[i_sf*SFRSZ + n] = (short) tmp;
+            {
+                tmp = -32768.0;
+            }
+            amp[i_sf * SFRSZ + n] = (short)tmp;
         }
 
-        /************************************************************/
-        /*        Update memory of predictive gain quantizer        */
-        /************************************************************/
-        bv32_gainplc(ds.e_, &ds.lgpm[0], &ds.prevlg[0]);
-
-        /* Estimate the signal level */
-        bv32_estlevel(ds.prevlg[0], &ds.level, &ds.lmax, &ds.lmin, &ds.lmean, &ds.x1);
+        // keep the gain quantizer and the level estimate in step
+        gainplc(self.e, &self.lgpm, &self.prevlg);
+        estlevel(self.prevlg[0], &self.level, &self.lmax, &self.lmin, &self.lmean, &self.x1);
     }
 
-    /************************************************************/
-    /*                 Save decoder state memory                */
-    /************************************************************/
-    fcopy(&ds.ltsym[0], &d[0] + FRSZ, LTMOFF);
+    self.ltsym[..] = d[FRSZ:LTMOFF];
+    lspplc(&self.lsplast, &self.lsppm);
 
-    /************************************************************/
-    /*        Update memory of predictive LSP quantizer         */
-    /************************************************************/
-    bv32_lspplc(&ds.lsplast[0],&ds.lsppm[0]);
-
-    /************************************************************/
-    /*          Attenuation during long packet losses           */
-    /************************************************************/
-    if (ds.cfecount >= HOLDPLCG)
+    // fade out during long losses
+    if (self.cfecount >= HOLDPLCG)
     {
-        gain = 1.0 - ATTNFACPLCG*(Float) (ds.cfecount - (HOLDPLCG - 1));
-        ds.bq_last[0] = gain*ds.bq_last[0];
-        ds.bq_last[1] = gain*ds.bq_last[1];
-        ds.bq_last[2] = gain*ds.bq_last[2];
-        ds.e_ = gain*gain*ds.e_;
+        Float gain = 1.0 - ATTNFACPLCG * (Float)(self.cfecount - (HOLDPLCG - 1));
+        self.bq_last[0] = gain * self.bq_last[0];
+        self.bq_last[1] = gain * self.bq_last[1];
+        self.bq_last[2] = gain * self.bq_last[2];
+        self.e = gain * gain * self.e;
     }
     return FRSZ;
 }

@@ -26,379 +26,242 @@ module broadvoice::bv16;
  * $Id: bv16coarse_pitch.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Coarse pitch period estimate in the decimated domain: low-pass filter and
+ decimate the weighted speech, find the peaks of the normalized correlation,
+ interpolate them, and pick the pitch, favouring lags that have peaks at
+ their multiples and lags near the previous pitch. Returns the coarse pitch
+ period in units of 1/CPP_SCALE decimated samples.
 
-fn int coarsepitch(Float* xw,
-                   Float* xwdm,
-                   Float* dfm /* (i/o) ellipse low pass filter memory */,
-                   int cpplast) @export("coarsepitch")
+ @param [in] xw : "the weighted speech frame"
+ @param [inout] xwdm : "memory of the decimated weighted speech"
+ @param [inout] dfm : "decimation low-pass filter memory"
+ @param cpplast : "the previous frame's coarse pitch"
+ @require xw.len == FRSZ && xwdm.len == XDOFF && dfm.len == DFO
+*>
+fn int coarsepitch(Float[] xw, Float[] xwdm, Float[] dfm, int cpplast) @private
 {
-    Float[LXD] xwd;
-    Float[MAXPPD1] cor;
-    Float[MAXPPD1] cor2;
-    Float[MAXPPD1] energy;
-    Float[HMAXPPD] cor2i;
-    Float[HMAXPPD] energyi;
-    Float mplth;
-    Float[DFO + FRSZ] tmp;
-    Float threshold;
-    Float* fp0;
-    Float* fp1;
-    Float* fp2;
-    Float* fp3;
-    Float s;
-    Float t;
-    Float a;
-    Float b;
-    Float c;
-    Float deltae;
-    Float cor2max;
-    Float energymax;
-    Float cor2m;
-    Float energym;
-    Float ci;
-    Float eni;
-    int i;
-    int j;
-    int k;
-    int n;
-    int npeaks;
-    int imax;
-    int im;
-    int[HMAXPPD] idx;
-    int[HMAXPPD] plag;
-    int cpp;
-    int maxdev;
-    int flag;
-    int mpflag;
+    Float[LXD] xwd @noinit;
+    Float[MAXPPD1] cor;                 // zero-initialized
+    Float[MAXPPD1] cor2 @noinit;
+    Float[MAXPPD1] energy;              // zero-initialized
+    Float[HMAXPPD] cor2i @noinit;
+    Float[HMAXPPD] energyi @noinit;
+    Float[DFO + FRSZ] tmp @noinit;
+    int[HMAXPPD] idx @noinit;
+    int[HMAXPPD] plag @noinit;
 
-    /* reset local buffers */
-    fzero(&cor[0], MAXPPD1);
-    fzero(&energy[0], MAXPPD1);
-
-    /* LOWPASS FILTER xw() TO 800 Hz; SHIFT & OUTPUT INTO xwd() */
-
-    /* copy xwd[] from memory to buffer */
-    fcopy(&xwd[0], xwdm, XDOFF);
-
-    /* copy memory to temp buffer */
-    fcopy(&tmp[0], dfm, DFO);
-
-    /* AP and AZ filtering and decimation */
-    fp0 = &xwd[0] + XDOFF;
-    fp1 = &tmp[0] + DFO;
-    fp3 = xw;
-    for (i = 0;  i < FRSZD;  i++)
+    // low-pass filter xw to 800 Hz and decimate into xwd, after the memory
+    xwd[:XDOFF] = xwdm[..];
+    tmp[:DFO] = dfm[..];
+    for (int i = 0; i < FRSZD; i++)
     {
-        for (k = 0;  k < DECF;  k++)
+        // all-pole section, at the full rate
+        for (int k = 0; k < DECF; k++)
         {
-            t = *fp3++;
-            fp2 = fp1 - 1;
-            for (j = 0;  j < DFO;  j++)
-            {
-                t -= bv16_adf[j + 1]*(*fp2--);
-            }
-            *fp1++ = t;
+            int q = i * DECF + k;
+            Float t = xw[q];
+            for (int j = 0; j < DFO; j++) t -= ADF[j + 1] * tmp[DFO + q - 1 - j];
+            tmp[DFO + q] = t;
         }
-        fp2 = fp1 - 1;
-        t = bv16_bdf[0]*(*fp2--);
-        for (j = 0;  j < DFO;  j++)
-        {
-            t += bv16_bdf[j + 1]*(*fp2--);
-        }
-        *fp0++ = t;
+        // all-zero section, at the decimated rate
+        int p = DFO + (i + 1) * DECF - 1;
+        Float t = BDF[0] * tmp[p];
+        for (int j = 0; j < DFO; j++) t += BDF[j + 1] * tmp[p - 1 - j];
+        xwd[XDOFF + i] = t;
     }
+    dfm[..] = tmp[FRSZ:DFO];
+    xwdm[..] = xwd[FRSZD:XDOFF];
 
-    /* copy temp buffer to memory */
-    fp1 -= DFO;
-    for (i = 0;  i < DFO;  i++)
+    // correlation and energy of the prediction basis vector at each lag
+    Float s = 0.0;
+    Float t = 0.0;
+    for (int i = 0; i < LXD - MAXPPD1; i++)
     {
-        dfm[i] = *fp1++;
-    }
-
-    /* update xwd() memory */
-    fcopy(xwdm, &xwd[0] + FRSZD, XDOFF);
-
-    /* COMPUTE CORRELATION & ENERGY OF PREDICTION BASIS VECTOR */
-    fp0 = &xwd[0] + MAXPPD1;
-    fp1 = &xwd[0] + MAXPPD1 - M1;
-    s = t = 0.0;
-    for (i = 0;  i < (LXD - MAXPPD1);  i++)
-    {
-        s += (*fp1)*(*fp1);
-        t += (*fp0++)*(*fp1++);
+        Float xl = xwd[MAXPPD1 - M1 + i];
+        s += xl * xl;
+        t += xwd[MAXPPD1 + i] * xl;
     }
     energy[M1 - 1] = s;
     cor[M1 - 1] = t;
-    if (t > 0.0)
+    cor2[M1 - 1] = t > 0.0 ? t * t : -t * t;
+    for (int i = M1; i < M2; i++)
     {
-        cor2[M1 - 1] = t*t;
-    }
-    else
-    {
-        cor2[M1 - 1] = -t*t;
-    }
-
-fp2 = &xwd[0] + LXD - M1 - 1;
-    fp3 = &xwd[0] + MAXPPD1 - M1 - 1;
-
-    for (i = M1;  i < M2;  i++)
-    {
-        fp0 = &xwd[0] + MAXPPD1;
-        fp1 = &xwd[0] + MAXPPD1 - i - 1;
         t = 0.0;
-        for (j = 0;  j < (LXD - MAXPPD1);  j++)
-        {
-            t += (*fp0++)*(*fp1++);
-        }
+        for (int j = 0; j < LXD - MAXPPD1; j++) t += xwd[MAXPPD1 + j] * xwd[MAXPPD1 - i - 1 + j];
         cor[i] = t;
-        if (t > 0.0)
-        {
-            cor2[i] = t*t;
-        }
-        else
-        {
-            cor2[i] = -t*t;
-        }
-        s = s - (*fp2)*(*fp2) + (*fp3)*(*fp3);
-        fp2--;
-        fp3--;
+        cor2[i] = t > 0.0 ? t * t : -t * t;
+        // slide the energy window back by one sample
+        int back = i - M1;
+        Float out = xwd[LXD - M1 - 1 - back];
+        Float in = xwd[MAXPPD1 - M1 - 1 - back];
+        s = s - out * out + in * in;
         energy[i] = s;
     }
 
-    /* FIND POSITIVE COR*COR/ENERGY PEAKS */
-    npeaks = 0;
-    n = MINPPD - 1;
-    while ((n < MAXPPD)  &&  (npeaks < MAX_NPEAKS))
+    // positive peaks of cor * cor / energy
+    int npeaks = 0;
+    for (int n = MINPPD - 1; n < MAXPPD && npeaks < MAX_NPEAKS; n++)
     {
-        if ((cor2[n]*energy[n - 1] > cor2[n - 1]*energy[n])
-            &&
-            (cor2[n]*energy[n + 1] > cor2[n + 1]*energy[n])
-            &&
-            (cor2[n] > 0))
+        if (cor2[n] * energy[n - 1] > cor2[n - 1] * energy[n]
+            && cor2[n] * energy[n + 1] > cor2[n + 1] * energy[n]
+            && cor2[n] > 0)
         {
             idx[npeaks] = n;
             npeaks++;
         }
-        n++;
     }
+    if (npeaks == 0) return MINPPD * CPP_SCALE;         // no positive peak
+    if (npeaks == 1) return (idx[0] + 1) * CPP_SCALE;   // a single peak
 
-    /* RETURN EARLY IF THERE IS NO PEAK OR ONLY ONE PEAK */
-    if (npeaks == 0)   /* if there are no positive peak, */
+    // two or more peaks: interpolate each and find the global maximum
+    Float cor2max = -1e30;
+    Float energymax = 1.0;
+    int imax = 0;
+    for (int i = 0; i < npeaks; i++)
     {
-        return MINPPD*CPP_SCALE; /* minimum pitch period in decimated domain */
-    }
-    if (npeaks == 1)   /* if there is exactly one peak, */
-    {
-        return (idx[0] + 1)*CPP_SCALE; /* the time lag for this single peak */
-    }
+        // y(x) = a x^2 + b x + c through cor[n - 1 .. n + 1]
+        int n = idx[i];
+        Float a = 0.5 * (cor[n + 1] + cor[n - 1]) - cor[n];
+        Float b = 0.5 * (cor[n + 1] - cor[n - 1]);
+        Float c = cor[n];
 
-    /* IF PROGRAM PROCEEDS TO HERE, THERE ARE 2 OR MORE PEAKS */
-    cor2max = -1e30;
-    energymax = 1.0f;
-    imax = 0;
-    for (i = 0;  i < npeaks;  i++)
-    {
-        /* USE QUADRATIC INTERPOLATION TO FIND THE INTERPOLATED cor[] AND
-           energy[] CORRESPONDING TO INTERPOLATED PEAK OF cor2[]/energy[] */
-        /* first calculate coefficients of y(x)=ax^2+bx+c; */
-        n = idx[i];
-        a = 0.5*(cor[n + 1] + cor[n - 1]) - cor[n];
-        b = 0.5*(cor[n + 1] - cor[n - 1]);
-        c = cor[n];
-
-        /* INITIALIZE VARIABLES BEFORE SEARCHING FOR INTERPOLATED PEAK */
-        im = 0;
-        cor2m = cor2[n];
-        energym = energy[n];
-        eni = energy[n];
-
-        /* DERTERMINE WHICH SIDE THE INTERPOLATED PEAK FALLS IN, THEN
-           DO THE SEARCH IN THE APPROPRIATE RANGE */
-        if (cor2[n + 1]*energy[n - 1] > cor2[n - 1]*energy[n + 1])   /* if right side */
+        int im = 0;
+        Float cor2m = cor2[n];
+        Float energym = energy[n];
+        Float eni = energy[n];
+        if (cor2[n + 1] * energy[n - 1] > cor2[n - 1] * energy[n + 1])
         {
-            deltae = (energy[n + 1] - eni)*(Float) INVDECF; /*increment for linear interp.*/
-            for (k = 0;  k < HDECF;  k++)
+            // the interpolated peak is on the right
+            Float deltae = (energy[n + 1] - eni) * (Float)INVDECF;
+            for (int k = 0; k < HDECF; k++)
             {
-                ci = a*bv16_x2[k] + b*bv16_x[k] + c; /* quadratically interpolated cor[] */
-                eni += deltae;             /* linearly interpolated energy[] */
-                if (ci*ci*energym > cor2m*eni)
+                Float ci = a * X2[k] + b * X[k] + c;    // quadratically interpolated cor
+                eni += deltae;                          // linearly interpolated energy
+                if (ci * ci * energym > cor2m * eni)
                 {
                     im = k + 1;
-                    cor2m = ci*ci;
+                    cor2m = ci * ci;
                     energym = eni;
                 }
             }
         }
-        else      /* if interpolated peak is on the left side */
+        else
         {
-            deltae=(energy[n-1] - eni) *(Float) INVDECF; /*increment for linear interp.*/
-            for (k = 0; k < HDECF; k++)
+            // the interpolated peak is on the left
+            Float deltae = (energy[n - 1] - eni) * (Float)INVDECF;
+            for (int k = 0; k < HDECF; k++)
             {
-                ci = a*bv16_x2[k] - b*bv16_x[k] + c;
+                Float ci = a * X2[k] - b * X[k] + c;
                 eni += deltae;
-                if (ci*ci*energym > cor2m*eni)
+                if (ci * ci * energym > cor2m * eni)
                 {
-                    im = -k-1;
-                    cor2m=ci*ci;
-                    energym=eni;
+                    im = -k - 1;
+                    cor2m = ci * ci;
+                    energym = eni;
                 }
             }
         }
-
-        /* SEARCH DONE; ASSIGN cor2[] AND energy[] CORRESPONDING TO
-           INTERPOLATED PEAK */
-        plag[i] = (idx[i] + 1)*CPP_SCALE + im; /* lag of interp. peak */
-        cor2i[i] = cor2m; /* interpolated cor2[] of i-th interpolated peak */
-        energyi[i] = energym; /* interpolated energy[] of i-th interpolated peak */
-
-        /* SEARCH FOR GLOBAL MAXIMUM OF INTERPOLATED cor2[]/energy[] peak */
-        if (cor2m*energymax > cor2max*energym)
+        plag[i] = (idx[i] + 1) * CPP_SCALE + im;
+        cor2i[i] = cor2m;
+        energyi[i] = energym;
+        if (cor2m * energymax > cor2max * energym)
         {
             imax = i;
             cor2max = cor2m;
             energymax = energym;
         }
     }
-    cpp = plag[imax];	/* first candidate for coarse pitch period */
-    mplth = plag[npeaks - 1]*1.0/DECF;	/* plag[] is Q2 */
+    int cpp = plag[imax];               // first candidate
+    Float mplth = plag[npeaks - 1] * 1.0 / DECF;
 
-    /* FIND THE LARGEST PEAK (IF THERE IS ANY) AROUND THE LAST PITCH */
-    maxdev = (int) (DEVTH*cpplast); /* maximum deviation from last pitch */
-    im = -1;
-    cor2m = -1e30;
-    energym = 1.0f;
-    for (i = 0;  i < npeaks;  i++)    /* loop thru the peaks before the largest peak */
+    // the largest peak, if any, around the last pitch
+    int maxdev = (int)(DEVTH * cpplast);
+    int im = -1;
+    Float cor2m = -1e30;
+    Float energym = 1.0;
+    for (int i = 0; i < npeaks; i++)
     {
-        if (abs(plag[i] - cpplast) <= maxdev)
+        if (abs(plag[i] - cpplast) <= maxdev && cor2i[i] * energym > cor2m * energyi[i])
         {
-            if (cor2i[i]*energym > cor2m*energyi[i])
-            {
-                im = i;
-                cor2m = cor2i[i];
-                energym = energyi[i];
-            }
+            im = i;
+            cor2m = cor2i[i];
+            energym = energyi[i];
         }
-    } /* if there is no peaks around last pitch, then im is still -1 */
+    }
 
-    /* NOW SEE IF WE SHOULD PICK ANY ALTERNATICE PEAK */
-    /* FIRST, SEARCH FIRST HALF OF PITCH RANGE, SEE IF ANY QUALIFIED PEAK
-       HAS LARGE ENOUGH PEAKS AT EVERY MULTIPLE OF ITS LAG */
-    i = 0;
-    while (plag[i] < 0.5*mplth*DECF)
+    // Prefer a lag in the first half of the range if there are large enough
+    // peaks at every multiple of it
+    int i = 0;
+    while (plag[i] < 0.5 * mplth * DECF)
     {
-        /* DETERMINE THE APPROPRIATE THRESHOLD FOR THIS PEAK */
-        if (i != im)    /* if not around last pitch, */
+        // a lower threshold around the last pitch
+        Float threshold = i != im ? TH1 : TH2;
+        if (cor2i[i] * energymax > threshold * cor2max * energyi[i])
         {
-            threshold = TH1;    /* use a higher threshold */
-        }
-        else          /* if around last pitch */
-        {
-            threshold = TH2;    /* use a lower threshold */
-        }
-
-        /* IF THRESHOLD EXCEEDED, TEST PEAKS AT MULTIPLES OF THIS LAG */
-        if (cor2i[i]*energymax > threshold*cor2max*energyi[i])
-        {
-            flag = 1;
-            j = i + 1;
-            k = 0;
-            s = (Float)(2.0f*(float) plag[i]); /* initialize t to twice the current lag */
-            while (s <= mplth*DECF)   /* loop thru all multiple lag <= mplth */
+            bool qualified = true;
+            int j = i + 1;
+            int k = 0;
+            Float s2 = (Float)(2.0f * (float)plag[i]);
+            while (s2 <= mplth * DECF)
             {
-                mpflag = 0;   /* initialize multiple pitch flag to 0 */
-                a = MPR1*s;   /* multiple pitch range lower bound */
-                b = MPR2*s;   /* multiple pitch range upper bound */
-                while (j < npeaks)   /* loop thru peaks with larger lags */
+                // is there a large enough peak within this multiple's range?
+                bool found = false;
+                Float lo = MPR1 * s2;
+                Float hi = MPR2 * s2;
+                while (j < npeaks)
                 {
-                    if (plag[j] > b)   /* if range exceeded, */
+                    if (plag[j] > hi) break;
+                    if (plag[j] > lo)
                     {
-                        break;          /* break the innermost while loop */
-                    }       /* if didn't break, then plag[j] <= b */
-                    if (plag[j] > a)   /* if current peak lag within range, */
-                    {
-                        /* then check if peak value large enough */
-                        if (k < 4)
+                        Float c = k < 4 ? MPTH[k] : MPTH4;
+                        if (cor2i[j] * energymax > c * cor2max * energyi[j])
                         {
-                            c = bv16_MPTH[k];
-                        }
-                        else
-                        {
-                            c = MPTH4;
-                        }
-                        if (cor2i[j]*energymax > c*cor2max*energyi[j])
-                        {
-                            mpflag = 1; /* if peak large enough, set mpflag, */
-                            break; /* and break the innermost while loop */
+                            found = true;
+                            break;
                         }
                     }
                     j++;
                 }
-                /* if no qualified peak found at this multiple lag */
-                if (mpflag == 0)
+                if (!found)
                 {
-                    flag = 0;   /* disqualify the lag plag[i] */
-                    break;      /* and break the while (s<=mplth) loop */
+                    qualified = false;
+                    break;
                 }
                 k++;
-                s += plag[i]; /* update s to the next multiple pitch lag */
+                s2 += plag[i];
             }
-            /* if there is a qualified peak at every multiple of plag[i], */
-            if (flag == 1)
-            {
-                return plag[i];     /* and return to calling function */
-            }
+            if (qualified) return plag[i];
         }
         i++;
-        /* Defensive bound check: lags are positive, so the loop condition
-           fails at the last peak and i never reaches npeaks. Unreachable,
-           hence excluded from coverage. */
-        if (i == npeaks)    /* LCOV_EXCL_BR_LINE */
-        {
-            break;      /* to avoid out of array bound error */
-        }  /* LCOV_EXCL_LINE */
+        // defensive bound check: lags are positive, so the loop condition
+        // fails at the last peak and i never reaches npeaks
+        if (i == npeaks) break;
     }
 
-    /* IF PROGRAM PROCEEDS TO HERE, NONE OF THE PEAKS WITH LAGS < 0.5*mplth
-       QUALIFIES AS THE FINAL PITCH. IN THIS CASE, CHECK IF
-       THERE IS ANY PEAK LARGE ENOUGH AROUND LAST PITCH.  IF SO, USE ITS
-       LAG AS THE FINAL PITCH. */
-    if (im != -1)     /* if there is at least one peak around last pitch */
+    // otherwise, a large enough peak around the last pitch
+    if (im != -1)
     {
-        if (im == imax)   /* if this peak is also the global maximum, */
+        if (im == imax) return cpp;     // also the global maximum
+        if (im < imax)
         {
-            return cpp;   /* return first pitch candidate at global max */
-        }
-        if (im < imax)   /* if lag of this peak < lag of global max, */
-        {
-            if (cor2m*energymax > LPTH2*cor2max*energym)
+            if (cor2m * energymax > LPTH2 * cor2max * energym)
             {
-                if (plag[im] > HMAXPPD*CPP_SCALE)
+                if (plag[im] > HMAXPPD * CPP_SCALE) return plag[im];
+                // is it a sub-multiple of the global maximum's lag?
+                for (int k = 2; k <= 5; k++)
                 {
-                    return plag[im];
-                }
-                for (k = 2;  k <= 5; k++)   /* check if current candidate pitch */
-                {
-                    s = (Float)((float) plag[imax]/(float)(k)); /* is a sub-multiple of */
-                    a = SMDTH1*s;             /* the time lag of */
-                    b = SMDTH2*s;             /* the global maximum peak */
-                    if (plag[im] > a  &&  plag[im] < b)       /* if so, */
-                    {
-                        return plag[im];         /* and return as pitch */
-                    }
+                    Float sub = (Float)((float)plag[imax] / (float)k);
+                    if (plag[im] > SMDTH1 * sub && plag[im] < SMDTH2 * sub) return plag[im];
                 }
             }
         }
-        else             /* if lag of this peak > lag of global max, */
+        else if (cor2m * energymax > LPTH1 * cor2max * energym)
         {
-            if (cor2m*energymax > LPTH1*cor2max*energym)
-            {
-                return plag[im];         /* accept its lag */
-            }
+            return plag[im];
         }
     }
 
-    /* IF PROGRAM PROCEEDS TO HERE, WE HAVE NO CHOICE BUT TO ACCEPT THE
-       LAG OF THE GLOBAL MAXIMUM */
+    // otherwise, the lag of the global maximum
     return cpp;
 }

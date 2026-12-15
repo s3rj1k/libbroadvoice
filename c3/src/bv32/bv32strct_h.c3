@@ -26,7 +26,11 @@ module broadvoice::bv32;
  * $Id: bv32strct.h,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-struct Bv32DecodeState
+// The decoder and encoder states keep the layout of the C structs in
+// src/broadvoice/private/broadvoice.h: C callers may provide their storage.
+// layout.c3 checks this at compile time.
+
+struct Decoder
 {
     Float[LPCO] stsym;
     Float[LTMOFF] ltsym;
@@ -37,7 +41,7 @@ struct Bv32DecodeState
     Float[PFO] depfm;
     short cfecount;
     uint idum;
-    Float e_;
+    Float e;
     Float scplcg;
     Float per;
     Float[LPCO + 1] atplc;
@@ -54,7 +58,7 @@ struct Bv32DecodeState
     short lctimer;
 }
 
-struct Bv32EncodeState
+struct Encoder
 {
     Float[XOFF] x;
     Float[XDOFF] xwd; /* memory of DECF:1 decimated version of xw() */
@@ -81,7 +85,7 @@ struct Bv32EncodeState
     Float[LPCO + 1] allast;
 }
 
-struct Bv32BitStream
+struct BitStream
 {
     short[3] lspidx;
     short ppidx;
@@ -89,4 +93,3 @@ struct Bv32BitStream
     short[2] gidx;
     short[NVPSF] qvidx;
 }
-

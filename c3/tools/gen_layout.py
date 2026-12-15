@@ -19,12 +19,12 @@ SRC = os.path.join(ROOT, 'src')
 
 # C struct (tag or typedef) -> (C3 type, group, header that defines it)
 STRUCTS = [
-    ('struct bv16_encode_state_s', 'Bv16EncodeState', 'bv16'),
-    ('struct bv16_decode_state_s', 'Bv16DecodeState', 'bv16'),
-    ('struct bv32_encode_state_s', 'Bv32EncodeState', 'bv32'),
-    ('struct bv32_decode_state_s', 'Bv32DecodeState', 'bv32'),
-    ('struct BV16_Bit_Stream', 'Bv16BitStream', 'bv16'),
-    ('struct BV32_Bit_Stream', 'Bv32BitStream', 'bv32'),
+    ('struct bv16_encode_state_s', 'Encoder', 'bv16'),
+    ('struct bv16_decode_state_s', 'Decoder', 'bv16'),
+    ('struct bv32_encode_state_s', 'Encoder', 'bv32'),
+    ('struct bv32_decode_state_s', 'Decoder', 'bv32'),
+    ('struct BV16_Bit_Stream', 'BitStream', 'bv16'),
+    ('struct BV32_Bit_Stream', 'BitStream', 'bv32'),
     ('bitstream_state_t', 'BitstreamState', 'common'),
 ]
 HEADERS = {
@@ -50,14 +50,19 @@ def fields(header, cname):
     return names
 
 
+def struct_key(cname):
+    """Unique key of a C struct (the C3 names repeat across the codec modules)."""
+    return cname.replace(' ', '_')
+
+
 def measure(build, includes, structs):
     """Compile and run a program printing sizeof/offsetof for the given structs."""
     prog = ['#include <stdio.h>', '#include <stddef.h>', '#include <inttypes.h>'] + includes
     prog.append('int main(void)\n{')
     for cname, c3name, names in structs:
-        prog.append('    printf("%s size %%zu\\n", sizeof(%s));' % (c3name, cname))
+        prog.append('    printf("%s size %%zu\\n", sizeof(%s));' % (struct_key(cname), cname))
         for n in names:
-            prog.append('    printf("%s %s %%zu\\n", offsetof(%s, %s));' % (c3name, n, cname, n))
+            prog.append('    printf("%s %s %%zu\\n", offsetof(%s, %s));' % (struct_key(cname), n, cname, n))
     prog.append('    return 0;\n}')
     with tempfile.TemporaryDirectory() as tmp:
         c = os.path.join(tmp, 'layout.c')
@@ -104,10 +109,10 @@ def main():
         for cname, c3name, g, names in plan:
             if g != group:
                 continue
-            lines.append('$assert(%s::size == %d);' % (c3name, values[(c3name, 'size')]))
+            lines.append('$assert(%s::size == %d);' % (c3name, values[(struct_key(cname), 'size')]))
             lines.append('$assert(%s::members.len == %d);' % (c3name, len(names)))
             for k, n in enumerate(names):
-                lines.append('$assert(%s::members[%d].offset == %d); // %s' % (c3name, k, values[(c3name, n)], n))
+                lines.append('$assert(%s::members[%d].offset == %d); // %s' % (c3name, k, values[(struct_key(cname), n)], n))
             lines.append('')
         path = os.path.join(ROOT, 'c3', 'src', group, 'layout.c3')
         open(path, 'w').write('\n'.join(lines))

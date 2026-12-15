@@ -26,44 +26,37 @@ module broadvoice::bv32;
  * $Id: bv32levelest.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
-
-fn Float bv32_estlevel(Float lg,
-                       Float* level,
-                       Float* lmax,
-                       Float* lmin,
-                       Float* lmean,
-                       Float* x1) @export("bv32_estlevel")
+<*
+ Track the maximum, minimum and mean log-gain and estimate the input level
+ from the log-gains above a threshold. Returns that threshold.
+*>
+fn Float estlevel(Float lg, Float* level, Float* lmax, Float* lmin, Float* lmean, Float* x1) @private
 {
-    Float lth;
-    
-    /* UPDATE THE NEW MAXIMUM, MINIMUM, & MEAN OF LOG-GAIN */
+    // new maximum / minimum, or attenuate toward lmean
     if (lg > *lmax)
     {
-        *lmax = lg;	/* use new log-gain as max if it is > max */
+        *lmax = lg;
     }
     else
     {
-        *lmax = *lmean + ESTL_ALPHA*(*lmax - *lmean); /* o.w. attenuate toward lmean */
+        *lmax = *lmean + ESTL_ALPHA * (*lmax - *lmean);
     }
     if (lg < *lmin)
     {
-        *lmin=lg;	/* use new log-gain as min if it is < min */
+        *lmin = lg;
     }
     else
     {
-        *lmin = *lmean + ESTL_ALPHA*(*lmin - *lmean); /* o.w. attenuate toward lmean */
+        *lmin = *lmean + ESTL_ALPHA * (*lmin - *lmean);
     }
-    *lmean = ESTL_BETA*(*lmean) + ESTL_BETA1*(0.5*(*lmax + *lmin));
+    *lmean = ESTL_BETA * *lmean + ESTL_BETA1 * (0.5 * (*lmax + *lmin));
 
-    /* UPDATE ESTIMATED INPUT LEVEL, BY CALCULATING A RUNNING AVERAGE
-    (USING AN EXPONENTIAL WINDOW) OF LOG-GAINS EXCEEDING lmean */
-    lth = *lmean + ESTL_TH*(*lmax - *lmean);
+    // running average (exponential window) of log-gains exceeding lmean
+    Float lth = *lmean + ESTL_TH * (*lmax - *lmean);
     if (lg > lth)
     {
-        *x1 = ESTL_A*(*x1) + ESTL_A1*lg;
-        *level = ESTL_A*(*level) + ESTL_A1*(*x1);
+        *x1 = ESTL_A * *x1 + ESTL_A1 * lg;
+        *level = ESTL_A * *level + ESTL_A1 * *x1;
     }
-
     return lth;
 }

@@ -26,178 +26,127 @@ module broadvoice::bv16;
  * $Id: bv16decoder.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Reset the decoder to its initial state. Returns self.
 
-fn Bv16DecodeState* bv16_decode_init(Bv16DecodeState* s) @export("bv16_decode_init")
+ Not inlined: in new_decoder() LLVM would merge malloc() and the zeroing into
+ calloc(), which the allocation failure tests cannot intercept.
+*>
+fn Decoder* Decoder.init(&self) @noinline
 {
-    int i;
-
-    if (s == null)
-    {
-        if ((s = (Bv16DecodeState*) malloc(Bv16DecodeState::size)) == null)
-        {
-            return null;
-        }
-    }
-    for (i = 0;  i < LPCO;  i++)
-    {
-        s.lsplast[i] = (Float)(i + 1)/(Float)(LPCO + 1);
-    }
-    fzero(&s.stsym[0], LPCO);
-    fzero(&s.ltsym[0], LTMOFF);
-    fzero(&s.xq[0], XQOFF);
-    fzero(&s.lgpm[0], LGPORDER);
-    fzero(&s.lsppm[0], LPCO*LSPPORDER);
-    fzero(&s.prevlg[0], 2);
-    s.pp_last = 50;
-    s.cfecount = 0;
-    s.idum = 0;
-    s.per = 0;
-    s.e_ = 0.0;
-    for (i = 0;  i < LPCO;  i++)
-    {
-        s.atplc[i + 1] = 0.0;
-    }
-    s.ngfae = LGPORDER + 1;
-    s.lmax = -100.0;
-    s.lmin = 100.0;
-    s.lmean = 12.5;
-    s.x1 = 17.0;
-    s.level = 17.0;
-    s.nggalgc = NFDM + 1;
-    s.estl_alpha_min = ESTL_ALPHA;
-    s.ma_a = 0.0;
-    s.b_prv[0] = 1.0;
-    s.b_prv[1] = 0.0;
-    s.pp_prv = 100;
-    return s;
+    *self = {};
+    for (int i = 0; i < LPCO; i++) self.lsplast[i] = (Float)(i + 1) / (Float)(LPCO + 1);
+    self.pp_last = 50;
+    self.ngfae = LGPORDER + 1;
+    self.lmax = -100.0;
+    self.lmin = 100.0;
+    self.lmean = 12.5;
+    self.x1 = 17.0;
+    self.level = 17.0;
+    self.nggalgc = NFDM + 1;
+    self.estl_alpha_min = ESTL_ALPHA;
+    self.b_prv[0] = 1.0;
+    self.pp_prv = 100;
+    return self;
 }
 
-fn int bv16_decode(Bv16DecodeState* ds,
-                   short* amp,
-                   char* in,
-                   int len) @export("bv16_decode")
+<*
+ Allocate and initialize a decoder; release it with free().
+*>
+fn Decoder*? new_decoder()
 {
-    Float[LXQ] xq;		/* quantized 8 kHz low-band signal */
-    Float[LTMOFF + FRSZ] ltsym;
-    Float[LPCO + 1] a;
-    Float[LPCO] lspq;
-    Float[3] bq;
-    Float gainq;
-    Float lgq;
-    Float lg_el;
-    Float[FRSZ] xpf;
-    short pp;
-    Float bss;
-    Float e_;
-    Bv16BitStream bs;
-    int ii;
-    int outlen;
+    Decoder* s = (Decoder*)malloc(Decoder::size);
+    if (s == null) return OUT_OF_MEMORY~;
+    return s.init();
+}
 
-    outlen = 0;
-    for (ii = 0;  ii < len;  ii += 10)
+fn void Decoder.free(&self)
+{
+    free(self);
+}
+
+<*
+ Decode whole encoded frames. Returns the number of samples written to amp:
+ FRSZ per BYTES_PER_FRAME bytes.
+
+ @param [out] amp : "the decoded 8 kHz speech"
+ @param [in] code : "the encoded frames"
+ @require code.len % BYTES_PER_FRAME == 0 : "only whole frames can be decoded"
+ @require amp.len >= code.len / BYTES_PER_FRAME * FRSZ
+*>
+fn usz Decoder.decode(&self, short[] amp, char[] code)
+{
+    Float[LXQ] xq @noinit;              /* quantized 8 kHz signal */
+    Float[LTMOFF + FRSZ] ltsym @noinit;
+    Float[LPCO + 1] a @noinit;
+    Float[LPCO] lspq @noinit;
+    Float[3] bq @noinit;
+    Float[FRSZ] xpf @noinit;
+    BitStream bs;
+    usz outlen = 0;
+
+    for (usz ii = 0; ii < code.len; ii += BYTES_PER_FRAME)
     {
-        bv16_bitunpack(&in[ii], &bs);
-    
-        /* Set frame erasure flags */
-        if (ds.cfecount != 0)
+        bs.unpack(code[ii:BYTES_PER_FRAME]);
+
+        // count good frames after an erasure
+        if (self.cfecount != 0)
         {
-            ds.ngfae = 1;
+            self.ngfae = 1;
         }
         else
         {
-            ds.ngfae++;
-            if (ds.ngfae > LGPORDER)
-            {
-                ds.ngfae = LGPORDER + 1;
-            }
+            self.ngfae++;
+            if (self.ngfae > LGPORDER) self.ngfae = LGPORDER + 1;
         }
+        self.cfecount = 0;
 
-        /* Reset frame erasure counter */
-        ds.cfecount = 0;
+        int pp = bs.ppidx + MINPP;
 
-        /* Decode pitch period */
-        pp = bs.ppidx + MINPP;
+        // spectral information
+        lspdec(&lspq, &bs.lspidx, &self.lsppm, &self.lsplast);
+        lsp2a(&lspq, &a);
+        self.lsplast[..] = lspq[..];
 
-        /* Decode spectral information */
-        lspdec(&lspq[0], &bs.lspidx[0], &ds.lsppm[0], &ds.lsplast[0]);
-        lsp2a(&lspq[0], &a[0]);
-        fcopy(&ds.lsplast[0], &lspq[0], LPCO);
+        // pitch taps and gain
+        pp3dec(bs.bqidx, &bq);
+        Float lgq;
+        Float lg_el;
+        Float gainq = gaindec(&lgq, bs.gidx, &self.lgpm, &self.prevlg, self.level, &self.nggalgc, &lg_el);
 
-        /* Decode pitch taps */
-        bv16_pp3dec(bs.bqidx, &bq[0]);
+        // excitation, with long-term synthesis and codevector scaling
+        ltsym[:LTMOFF] = self.ltsym[..];
+        xq[:XQOFF] = self.xq[..];
+        self.e = excdec_w_lt_synth(&ltsym, &bs.qvidx, gainq, &bq, pp);
 
-        /* Decode gain */
-        gainq = gaindec(&lgq, bs.gidx, &ds.lgpm[0], &ds.prevlg[0], ds.level, &ds.nggalgc, &lg_el);
+        // LPC synthesis filter
+        apfilter(&a, ltsym[LTMOFF:FRSZ], xq[XQOFF:FRSZ], &self.stsym, true);
 
-        /* Copy state memory to buffer */
-        fcopy(&ltsym[0], &ds.ltsym[0], LTMOFF);
-        fcopy(&xq[0], &ds.xq[0], XQOFF);
+        self.pp_last = (short)pp;
+        self.xq[..] = xq[FRSZ:XQOFF];
+        self.ltsym[..] = ltsym[FRSZ:LTMOFF];
+        self.bq_last[..] = bq[..];
 
-        /* Decode the excitation signal including long-term synthesis and codevector scaling */
-        excdec_w_LT_synth(&ltsym[0], &bs.qvidx[0], gainq, &bq[0], pp, &bv16_cccb[0], &e_);
+        estlevel(lg_el, &self.level, &self.lmax, &self.lmin, &self.lmean, &self.x1,
+                 self.ngfae, self.nggalgc, &self.estl_alpha_min);
 
-        ds.e_ = e_;
+        // adaptive postfiltering
+        postfilter(&xq, pp, &self.ma_a, &self.b_prv, &self.pp_prv, &xpf);
+        f2s(amp[outlen:FRSZ], &xpf);
 
-        /* LPC synthesis filtering of short-term excitation */
-        apfilter(&a[0], LPCO, &ltsym[0] + LTMOFF, &xq[0] + XQOFF, FRSZ, &ds.stsym[0], 1);
-
-        /* Update the remaining state memory */
-        ds.pp_last = pp;
-        fcopy(&ds.xq[0], &xq[0] + FRSZ, XQOFF);
-        fcopy(&ds.ltsym[0], &ltsym[0] + FRSZ, LTMOFF);
-        fcopy(&ds.bq_last[0], &bq[0], 3);
-
-        /* Level estimation */
-        estlevel(lg_el, &ds.level, &ds.lmax, &ds.lmin, &ds.lmean, &ds.x1, ds.ngfae, ds.nggalgc, &ds.estl_alpha_min);
-
-        /* Adaptive postfiltering */
-        postfilter(&xq[0], pp, &(ds.ma_a), &ds.b_prv[0], &(ds.pp_prv), &xpf[0]);
-        f2s(&amp[outlen], &xpf[0], FRSZ);
-
-        fcopy(&ds.atplc[0], &a[0], LPCO + 1);
-
-        bss = bq[0] + bq[1] + bq[2];
+        // for packet loss concealment: the LPC filter and the periodicity
+        self.atplc[..] = a[..];
+        Float bss = bq[0] + bq[1] + bq[2];
         if (bss > 1.0)
         {
             bss = 1.0;
         }
         else if (bss < 0.0)
-{
-    bss = 0.0;
-}
-        ds.per = 0.5*ds.per + 0.5*bss;
+        {
+            bss = 0.0;
+        }
+        self.per = 0.5 * self.per + 0.5 * bss;
         outlen += FRSZ;
     }
     return outlen;
 }
-/*- End of function --------------------------------------------------------*/
-
-fn Bv16DecodeState* bv16_decode_new() @export("bv16_decode_new")
-{
-    Bv16DecodeState* s;
-
-    s = (Bv16DecodeState*) malloc(Bv16DecodeState::size);
-    if (s == null)
-    {
-        return null;
-    }
-    bv16_decode_init(s);
-    return s;
-}
-/*- End of function --------------------------------------------------------*/
-
-fn int bv16_decode_release(Bv16DecodeState* s) @export("bv16_decode_release")
-{
-    (void) s;
-    return 0;
-}
-/*- End of function --------------------------------------------------------*/
-
-fn int bv16_decode_free(Bv16DecodeState* s) @export("bv16_decode_free")
-{
-    free(s);
-    return 0;
-}
-/*- End of function --------------------------------------------------------*/
-/*- End of file ------------------------------------------------------------*/

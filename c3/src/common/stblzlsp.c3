@@ -26,74 +26,58 @@ module broadvoice;
  * $Id: stblzlsp.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Make an LSP vector stable: sort it, then impose the minimum value, the
+ maximum value and the minimum spacing, so the synthesis filter is not
+ marginally stable.
 
-//#include "bv16cnst.h"
-
-fn void stblz_lsp(Float* lsp, int order) @export("stblz_lsp")
+ @param [inout] lsp : "the LSP vector"
+ @require lsp.len >= 1
+*>
+fn void stblz_lsp(Float[] lsp)
 {
+    int order = (int)lsp.len;
 
-    /* This function orders the lsp to prevent      */
-    /* unstable synthesis filters and imposes basic */
-    /* lsp properties in order to avoid marginal    */
-    /* stability of the synthesis filter.           */
-
-    int k;
-    int i;
-    Float mintmp;
-    Float maxtmp;
-    Float a0;
-
-/* order lsps as minimum stability requirement */
+    // bubble sort: repeat until there is no order reversal
+    bool swapped;
     do
     {
-        k = 0;              /* use k as a flag for order reversal */
-        for (i = 0; i < order - 1; i++)
+        swapped = false;
+        for (int i = 0; i < order - 1; i++)
         {
-            if (lsp[i] > lsp[i+1])   /* if there is an order reversal */
+            if (lsp[i] > lsp[i + 1])
             {
-                a0 = lsp[i+1];
-                lsp[i+1] = lsp[i];    /* swap the two LSP elements */
+                Float a0 = lsp[i + 1];
+                lsp[i + 1] = lsp[i];
                 lsp[i] = a0;
-                k = 1;      /* set the flag for order reversal */
+                swapped = true;
             }
         }
     }
-    while (k > 0); /* repeat order checking if there was order reversal */
+    while (swapped);
 
-/* impose basic lsp properties */
-    maxtmp=LSPMAX-(Float)(order-1)*DLSPMIN;
-
+    // basic LSP properties
+    Float maxtmp = LSPMAX - (Float)(order - 1) * DLSPMIN;
     if (lsp[0] < LSPMIN)
     {
         lsp[0] = LSPMIN;
     }
     else if (lsp[0] > maxtmp)
-{
-    lsp[0] = maxtmp;
-}
-
-    for (i=0; i<order-1; i++)
     {
-        /* space lsp(i+1) */
-
-        /* calculate lower and upper bound for lsp(i+1) */
-        mintmp=lsp[i]+DLSPMIN;
-        maxtmp += DLSPMIN;
-
-        /* guarantee minimum spacing to lsp(i) */
-        if (lsp[i+1] < mintmp)
-        {
-            lsp[i+1] = mintmp;
-        }
-
-        /* make sure the remaining lsps fit within the remaining space */
-        else if (lsp[i+1] > maxtmp)
-{
-    lsp[i+1] = maxtmp;
-}
-
+        lsp[0] = maxtmp;
     }
-
-    return;
+    for (int i = 0; i < order - 1; i++)
+    {
+        // lower and upper bound for lsp[i + 1]
+        Float mintmp = lsp[i] + DLSPMIN;
+        maxtmp += DLSPMIN;
+        if (lsp[i + 1] < mintmp)
+        {
+            lsp[i + 1] = mintmp;        // minimum spacing to lsp[i]
+        }
+        else if (lsp[i + 1] > maxtmp)
+        {
+            lsp[i + 1] = maxtmp;        // leave room for the remaining LSPs
+        }
+    }
 }

@@ -25,100 +25,83 @@ module broadvoice;
  * $Id: bitstream.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
-
-fn void bitstream_put(BitstreamState* s,
-                      char* c,
-                      uint value,
-                      int bits) @export("bitstream_put")
+fn void BitstreamState.init(&self)
 {
-    if (bits < 32)
-    {
-        value &= ((1U << bits) - 1U);
-    }
+    *self = {};
+}
+
+<*
+ Append the low bits of value, most significant bit first.
+ @require bits > 0 && bits <= 32
+*>
+fn void BitstreamState.put(&self, char[] buf, uint value, int bits)
+{
+    if (bits < 32) value &= (1U << bits) - 1U;
     if (bits > 24)
     {
-        /* We can't deal with this many bits in one go. Split up the operation */
+        // more than fits in one go: split the operation
         bits -= 8;
-        s.bitstream = (s.bitstream << bits) | (value >> 8);
-        s.residue += bits;
-        while (s.residue >= 8)
+        self.bitstream = (self.bitstream << bits) | (value >> 8);
+        self.residue += bits;
+        while (self.residue >= 8)
         {
-            s.residue -= 8;
-            c[s.pos++] = (char) ((s.bitstream >> s.residue) & 0xFF);
+            self.residue -= 8;
+            buf[self.pos++] = (char)((self.bitstream >> self.residue) & 0xFF);
         }
         bits = 8;
         value &= 0xFF;
     }
-    s.bitstream = (s.bitstream << bits) | value;
-    s.residue += bits;
-    while (s.residue >= 8)
+    self.bitstream = (self.bitstream << bits) | value;
+    self.residue += bits;
+    while (self.residue >= 8)
     {
-        s.residue -= 8;
-        c[s.pos++] = (char) ((s.bitstream >> s.residue) & 0xFF);
+        self.residue -= 8;
+        buf[self.pos++] = (char)((self.bitstream >> self.residue) & 0xFF);
     }
 }
-/*- End of function --------------------------------------------------------*/
 
-fn uint bitstream_get(BitstreamState* s,
-                      char* c,
-                      int bits) @export("bitstream_get")
+<*
+ Read the next field of the given width.
+ @require bits > 0 && bits <= 32
+*>
+fn uint BitstreamState.get(&self, char[] buf, int bits)
 {
-    uint x;
-
     if (bits > 24)
     {
-        /* We can't deal with this many bits in one go. Split up the operation */
-        while (s.residue < 24)
+        // more than fits in one go: split the operation
+        while (self.residue < 24)
         {
-            s.bitstream = (s.bitstream << 8) | ((uint) c[s.pos++]);
-            s.residue += 8;
+            self.bitstream = (self.bitstream << 8) | (uint)buf[self.pos++];
+            self.residue += 8;
         }
-        s.residue -= 24;
+        self.residue -= 24;
         bits -= 24;
-        x = ((s.bitstream >> s.residue) & 0xFFFFFF) << bits;
-        while (s.residue < bits)
+        uint x = ((self.bitstream >> self.residue) & 0xFFFFFF) << bits;
+        while (self.residue < bits)
         {
-            s.bitstream = (s.bitstream << 8) | ((uint) c[s.pos++]);
-            s.residue += 8;
+            self.bitstream = (self.bitstream << 8) | (uint)buf[self.pos++];
+            self.residue += 8;
         }
-        s.residue -= bits;
-        x |= (s.bitstream >> s.residue) & ((1U << bits) - 1U);
+        self.residue -= bits;
+        return x | ((self.bitstream >> self.residue) & ((1U << bits) - 1U));
     }
-    else
+    while (self.residue < bits)
     {
-        while (s.residue < bits)
-        {
-            s.bitstream = (s.bitstream << 8) | ((uint) c[s.pos++]);
-            s.residue += 8;
-        }
-        s.residue -= bits;
-        x = (s.bitstream >> s.residue) & ((1U << bits) - 1U);
+        self.bitstream = (self.bitstream << 8) | (uint)buf[self.pos++];
+        self.residue += 8;
     }
-    return x;
+    self.residue -= bits;
+    return (self.bitstream >> self.residue) & ((1U << bits) - 1U);
 }
-/*- End of function --------------------------------------------------------*/
 
-fn void bitstream_flush(BitstreamState* s, char* c) @export("bitstream_flush")
+<*
+ Write out a partial last byte, padded with zero bits.
+*>
+fn void BitstreamState.flush(&self, char[] buf)
 {
-    if (s.residue > 0)
+    if (self.residue > 0)
     {
-        c[s.pos++] = (char) ((s.bitstream << (8 - s.residue)) & 0xFF);
-        s.residue = 0;
+        buf[self.pos++] = (char)((self.bitstream << (8 - self.residue)) & 0xFF);
+        self.residue = 0;
     }
 }
-/*- End of function --------------------------------------------------------*/
-
-fn BitstreamState* bitstream_init(BitstreamState* s) @export("bitstream_init")
-{
-    if (s == null)
-    {
-        return null;
-    }
-    s.bitstream = 0;
-    s.residue = 0;
-    s.pos = 0;
-    return s;
-}
-/*- End of function --------------------------------------------------------*/
-/*- End of file ------------------------------------------------------------*/

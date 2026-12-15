@@ -26,20 +26,30 @@ module broadvoice;
  * $Id: bvcommon.h,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
+alias Float = double;
+
 /* ----- Basic Codec Parameters ----- */
-const LPCO = 8; /* LPC Order  */
-const NGRD = 60; /* LPC to LSP Conversion */
+const int LPCO = 8;             /* LPC order */
+const int NGRD = 60;            /* LPC to LSP conversion grid points */
 
-const LSPMIN = 0.00150; /* minimum LSP frequency,      6/12 Hz for BV16/BV32 */
-const LSPMAX = 0.99775; /* maximum LSP frequency, 3991/7982 Hz for BV16/BV32 */
-const DLSPMIN = 0.01250; /* minimum LSP spacing,      50/100 Hz for BV16/BV32 */
-const STBLDIM = 3; /* dimension of stability enforcement */
+const Float LSPMIN = 0.00150;   /* minimum LSP frequency,      6/12 Hz for BV16/BV32 */
+const Float LSPMAX = 0.99775;   /* maximum LSP frequency, 3991/7982 Hz for BV16/BV32 */
+const Float DLSPMIN = 0.01250;  /* minimum LSP spacing,      50/100 Hz for BV16/BV32 */
+const int STBLDIM = 3;          /* dimension of stability enforcement */
 
-/* Function Prototypes */
+// C library and maths library functions. They are called directly, not
+// through the C3 standard library, so results stay bit-exact with C.
+extern fn double cos(double x);
+extern fn double acos(double x);
+extern fn double log(double x);
+extern fn double exp(double x);
+extern fn double pow(double x, double y);
+extern fn double sqrt(double x);
+extern fn double fabs(double x);
+extern fn double ceil(double x);
+extern fn int abs(int x);
+extern fn void* malloc(usz size);
+extern fn void free(void* ptr);
+extern fn int printf(char* format, ...);
 
-/* LPC to LSP Conversion */
-
-/* LPC bandwidth expansion */
-
-/* LPC WEIGHTING FILTER */
-
+faultdef OUT_OF_MEMORY;

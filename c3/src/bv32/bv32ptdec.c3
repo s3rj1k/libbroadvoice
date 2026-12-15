@@ -26,16 +26,11 @@ module broadvoice::bv32;
  * $Id: bv32ptdec.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
-
-fn void bv32_pp3dec(short idx, Float* b) @export("bv32_pp3dec")
+<*
+ Decode the three pitch predictor taps for codebook index idx.
+ @require idx >= 0 && idx < PPCBSZ && b.len == 3
+*>
+fn void pp3dec(int idx, Float[] b) @private
 {
-    Float* fp;
-    int i;
-
-    fp = &bv32_pp9cb[0] + idx*9;
-    for (i = 0;  i < 3;  i++)
-    {
-        b[i] = fp[i]*0.5;
-    }
+    for (int i = 0; i < 3; i++) b[i] = bv32_pp9cb[idx * 9 + i] * 0.5;
 }

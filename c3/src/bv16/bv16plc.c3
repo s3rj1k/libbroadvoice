@@ -26,120 +26,83 @@ module broadvoice::bv16;
  * $Id: bv16plc.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Conceal a lost frame: synthesize one frame from noise shaped by the last
+ good frame's pitch and LPC filters, fading out over long losses. Returns
+ the number of samples written, FRSZ.
 
-fn int bv16_fillin(Bv16DecodeState* ds,
-                   short* amp,
-                   int len) @export("bv16_fillin")
+ @param [out] amp : "the concealment samples"
+ @require amp.len >= FRSZ
+*>
+fn usz Decoder.fillin(&self, short[] amp)
 {
-    int n;
-    Float[FRSZ] r;        /* random excitation */
-    Float e_;
-    Float gain;
-    Float scplcg;
-    Float[LXQ] xq;
-    Float[FRSZ] s;        /* enhanced short-term excitation */
-    Float[LTMOFF + FRSZ] d;	/* long-term synthesis filter memory */
-    Float* sq;
+    Float[FRSZ] r @noinit;              /* random excitation */
+    Float[LXQ] xq @noinit;
+    Float[FRSZ] s @noinit;              /* enhanced short-term excitation */
+    Float[LTMOFF + FRSZ] d @noinit;     /* long-term synthesis filter memory */
 
-    (void) len;   /* always produces exactly one frame */
+    d[:LTMOFF] = self.ltsym[..];
+    xq[:XQOFF] = self.xq[..];
 
-    /************************************************************/
-    /*                 Copy decoder state memory                */
-    /************************************************************/
-    fcopy(&d[0], &ds.ltsym[0], LTMOFF); /* excitation */
-    fcopy(&xq[0], &ds.xq[0], XQOFF);
+    // count consecutive lost frames
+    if (self.cfecount < HOLDPLCG + ATTNPLCG - 1) self.cfecount++;
+    self.ngfae = 0;
 
-    sq = &xq[0] + XQOFF;
-    /************************************************************/
-    /*        Update counter of consecutive list frames         */
-    /************************************************************/
-    if (ds.cfecount < HOLDPLCG + ATTNPLCG - 1)
+    // unscaled excitation
+    Float e = 0.0;
+    for (int n = 0; n < FRSZ; n++)
     {
-        ds.cfecount++;
-    }
-    ds.ngfae = 0;
-
-    /************************************************************/
-    /*                Generate Unscaled Excitation              */
-    /************************************************************/
-    e_ = 0.0;
-    for (n = 0;  n < FRSZ;  n++)
-    {
-        ds.idum = (uint) (1664525L*ds.idum + 1013904223L);
-        r[n] = (Float)(ds.idum >> 16) - 32767.0;
-        e_ += r[n]*r[n];
+        self.idum = 1664525 * self.idum + 1013904223;
+        r[n] = (Float)(self.idum >> 16) - 32767.0;
+        e += r[n] * r[n];
     }
 
-    /************************************************************/
-    /*                      Calculate Scaling                   */
-    /************************************************************/
-    scplcg = SCPLCG_A + SCPLCG_B*ds.per;
+    // scaling
+    Float scplcg = SCPLCG_A + SCPLCG_B * self.per;
     if (scplcg > SCPLCGMAX)
     {
         scplcg = SCPLCGMAX;
     }
     else if (scplcg < SCPLCGMIN)
-{
-    scplcg = SCPLCGMIN;
-}
-    gain = scplcg * sqrt(ds.e_/e_);
-
-    /************************************************************/
-    /*                  Long-term synthesis filter              */
-    /************************************************************/
-    for (n = 0;  n < FRSZ;  n++)
     {
-        d[LTMOFF+n] = gain*r[n];
-        d[LTMOFF+n] += ds.bq_last[0]*d[LTMOFF + n-ds.pp_last + 1];
-        d[LTMOFF+n] += ds.bq_last[1]*d[LTMOFF + n-ds.pp_last];
-        d[LTMOFF+n] += ds.bq_last[2]*d[LTMOFF + n-ds.pp_last - 1];
+        scplcg = SCPLCGMIN;
+    }
+    Float gain = scplcg * sqrt(self.e / e);
+
+    // long-term synthesis filter
+    int pp = self.pp_last;
+    for (int n = 0; n < FRSZ; n++)
+    {
+        d[LTMOFF + n] = gain * r[n];
+        d[LTMOFF + n] += self.bq_last[0] * d[LTMOFF + n - pp + 1];
+        d[LTMOFF + n] += self.bq_last[1] * d[LTMOFF + n - pp];
+        d[LTMOFF + n] += self.bq_last[2] * d[LTMOFF + n - pp - 1];
     }
 
-    /************************************************************/
-    /*                Short-term synthesis filter               */
-    /************************************************************/
-    apfilter(&ds.atplc[0], LPCO, &d[0]+LTMOFF, sq, FRSZ, &ds.stsym[0], 1);
+    // short-term synthesis filter
+    apfilter(&self.atplc, d[LTMOFF:FRSZ], xq[XQOFF:FRSZ], &self.stsym, true);
 
-    /************************************************************/
-    /*                 Save decoder state memory                */
-    /************************************************************/
-    fcopy(&ds.ltsym[0], &d[0]+FRSZ, LTMOFF); /* excitation */
+    self.ltsym[..] = d[FRSZ:LTMOFF];
 
-    /************************************************************/
-    /*        Update memory of predictive LSP quantizer         */
-    /************************************************************/
-    lspplc(&ds.lsplast[0], &ds.lsppm[0]);
+    // keep the predictive quantizers and the level estimate in step
+    lspplc(&self.lsplast, &self.lsppm);
+    gainplc(self.e, &self.lgpm, &self.prevlg);
+    estlevel(self.prevlg[0], &self.level, &self.lmax, &self.lmin, &self.lmean, &self.x1,
+             self.ngfae, self.nggalgc, &self.estl_alpha_min);
 
-    /************************************************************/
-    /*        Update memory of predictive gain quantizer        */
-    /************************************************************/
-    gainplc(ds.e_, &ds.lgpm[0], &ds.prevlg[0]);
-
-    /************************************************************/
-    /*                  Signal level estimation                 */
-    /************************************************************/
-    estlevel(ds.prevlg[0], &ds.level, &ds.lmax, &ds.lmin, &ds.lmean,
-             &ds.x1, ds.ngfae, ds.nggalgc, &ds.estl_alpha_min);
-
-    /************************************************************/
-    /*          Attenuation during long packet losses           */
-    /************************************************************/
-    if (ds.cfecount >= HOLDPLCG)
+    // fade out during long losses
+    if (self.cfecount >= HOLDPLCG)
     {
-        gain = 1.0 - ATTNFACPLCG*(Float)(ds.cfecount - (HOLDPLCG - 1));
-        ds.bq_last[0] = gain*ds.bq_last[0];
-        ds.bq_last[1] = gain*ds.bq_last[1];
-        ds.bq_last[2] = gain*ds.bq_last[2];
-        ds.e_ = (gain*gain)*ds.e_;
+        gain = 1.0 - ATTNFACPLCG * (Float)(self.cfecount - (HOLDPLCG - 1));
+        self.bq_last[0] = gain * self.bq_last[0];
+        self.bq_last[1] = gain * self.bq_last[1];
+        self.bq_last[2] = gain * self.bq_last[2];
+        self.e = (gain * gain) * self.e;
     }
 
-    /************************************************************/
-    /*                   Adaptive Postfiltering                 */
-    /************************************************************/
-    postfilter(&xq[0], ds.pp_last, &(ds.ma_a), &ds.b_prv[0], &(ds.pp_prv), &s[0]);
-    f2s(amp, &s[0], FRSZ);
-    fcopy(&ds.xq[0], &xq[0] + FRSZ, XQOFF);
-
+    // adaptive postfiltering
+    postfilter(&xq, self.pp_last, &self.ma_a, &self.b_prv, &self.pp_prv, &s);
+    f2s(amp[:FRSZ], &s);
+    self.xq[..] = xq[FRSZ:XQOFF];
     return FRSZ;
 }

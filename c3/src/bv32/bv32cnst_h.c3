@@ -145,4 +145,3 @@ const MAX_NPEAKS = 7;
 /* buffer offset and length */
 const XOFF = MAXPP1; /* offset for x() frame      */
 const LX = (XOFF+FRSZ); /* Length of x() buffer      */
-

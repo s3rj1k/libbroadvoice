@@ -26,35 +26,28 @@ module broadvoice;
  * $Id: autocor.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+const int WINSZ @local = 320;       /* maximum analysis window size */
 
-const WINSZ @local = 320; /* maximum analysis window size */
+<*
+ Autocorrelation of the windowed signal, r[i] for lags 0 .. r.len - 1.
 
-fn void autocor(Float* r /* (o) : Autocorrelations */,
-                Float* x /* (i) : Input signal */,
-                Float* window /* (i) : LPC Analysis window */,
-                int l_window /* (i) : window length */,
-                int m) @export("Autocor")
+ @param [out] r : "the autocorrelations"
+ @param [in] x : "the input signal"
+ @param [in] window : "the analysis window, as long as x"
+ @require window.len == x.len && x.len <= WINSZ
+*>
+fn void autocor(Float[] r, Float[] x, Float[] window)
 {
-    Float[WINSZ] buf;
-    Float a0;
-    int i;
-    int n;
+    Float[WINSZ] buf @noinit;
+    int l_window = (int)x.len;
 
-    /* Apply analysis window */
-    for (n = 0;  n < l_window;  n++)
-    {
-        buf[n] = x[n]*window[n];
-    }
+    for (int n = 0; n < l_window; n++) buf[n] = x[n] * window[n];
 
-    /* Compute autocorrealtion coefficients up to lag order */
-    for (i = 0;  i <= m;  i++)
+    foreach (lag, &ri : r)
     {
-        a0 = 0.0f;
-        for (n = i;  n < l_window;  n++)
-        {
-            a0 += buf[n]*buf[n - i];
-        }
-        r[i] = a0;
+        int i = (int)lag;
+        Float a0 = 0.0;
+        for (int n = i; n < l_window; n++) a0 += buf[n] * buf[n - i];
+        *ri = a0;
     }
 }

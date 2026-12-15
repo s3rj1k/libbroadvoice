@@ -26,84 +26,53 @@ module broadvoice::bv16;
  * $Id: bv16fine_pitch.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+const int FS @local = XOFF + 1;         /* frame starting index */
+const int FE @local = XOFF + FRSZ;      /* frame ending index */
+const int DEV @local = DECF - 1;
 
-const FS @local = (XOFF+1); /* Frame Starting index */
-const FE @local = (XOFF+FRSZ); /* Frame Ending index	*/
-const DEV @local = (DECF-1);
+<*
+ Refine the coarse pitch period cpp to full resolution by maximizing the
+ normalized correlation within +-DEV. Returns the refined pitch period; ppt
+ gets the optimal single-tap predictor coefficient.
 
-fn int refinepitch(Float* x,
-                   int cpp,
-                   Float* ppt) @export("refinepitch")
+ @param [in] x : "the signal: XOFF samples of history, then the frame"
+ @param [out] ppt : "single-tap predictor coefficient"
+ @require x.len >= XOFF + FRSZ
+*>
+fn int refinepitch(Float[] x, int cpp, Float* ppt) @private
 {
-    Float cor;
-    Float cor2;
-    Float energy;
-    Float cormax;
-    Float cor2max;
-    Float energymax;
-    Float* fp0;
-    Float* fp1;
-    Float* fp2;
-    Float* fp3;
-    int lb;
-    int ub;
-    int pp;
-    int i;
-    int j;
+    if (cpp >= MAXPP) cpp = MAXPP - 1;
+    if (cpp < MINPP) cpp = MINPP;
+    int lb = cpp - DEV;                 // search range
+    if (lb < MINPP) lb = MINPP;
+    int ub = cpp + DEV;
+    if (ub >= MAXPP) ub = MAXPP - 1;    // never select MAXPP
 
-    if (cpp >= MAXPP)
+    // lag lb
+    Float cor = 0.0;
+    Float energy = 0.0;
+    for (int j = 0; j < FE - FS + 1; j++)
     {
-        cpp = MAXPP - 1;
+        Float xl = x[FS - 1 - lb + j];
+        energy += xl * xl;
+        cor += x[FS - 1 + j] * xl;
     }
-    if (cpp < MINPP)
-    {
-        cpp = MINPP;
-    }
-    lb = cpp - DEV;
-    if (lb < MINPP)
-    {
-        lb = MINPP; /* lower bound of pitch period search range */
-    }
-    ub = cpp + DEV;
-    /* to avoid selecting MAXPP as the refined pitch period */
-    if (ub >= MAXPP)
-    {
-        ub = MAXPP - 1;
-    }/* lower bound of pitch period search range */
+    int pp = lb;
+    Float cormax = cor;
+    Float cor2max = cor * cor;
+    Float energymax = energy;
 
-    i = lb;				/* start the search from lower bound	    */
-
-    fp0 = x + FS - 1;
-    fp1 = x + FS - 1 - i;
-    cor = energy = 0.0;
-    for (j = 0;  j < (FE - FS + 1);  j++)
+    // longer lags; the energy window slides back one sample per lag
+    for (int i = lb + 1; i <= ub; i++)
     {
-        energy += (*fp1) * (*fp1);
-        cor += (*fp0++) * (*fp1++);
-    }
-
-    pp = i;
-    cormax = cor;
-    cor2max = cor*cor;
-    energymax = energy;
-
-    fp0 = x + FE - lb - 1;
-    fp1 = x + FS - lb - 2;
-    for (i = lb + 1;  i <= ub;  i++)
-    {
-        fp2 = x + FS - 1;
-        fp3 = x + FS - i - 1;
         cor = 0.0;
-        for (j = 0;  j < (FE - FS + 1);  j++)
-        {
-            cor += (*fp2++)*(*fp3++);
-        }
-        cor2 = cor*cor;
-        energy += ((*fp1)*(*fp1) - (*fp0)*(*fp0));
-        fp0--;
-        fp1--;
-        if ((cor2*energymax) > (cor2max*energy))
+        for (int j = 0; j < FE - FS + 1; j++) cor += x[FS - 1 + j] * x[FS - i - 1 + j];
+        Float cor2 = cor * cor;
+        int back = i - (lb + 1);
+        Float in = x[FS - lb - 2 - back];
+        Float out = x[FE - lb - 1 - back];
+        energy += in * in - out * out;
+        if (cor2 * energymax > cor2max * energy)
         {
             pp = i;
             cormax = cor;
@@ -111,8 +80,6 @@ fn int refinepitch(Float* x,
             energymax = energy;
         }
     }
-
-    *ppt = (energymax != 0)  ?  (cormax/energymax)  :  0.0;
-
+    *ppt = (energymax != 0) ? cormax / energymax : 0.0;
     return pp;
 }

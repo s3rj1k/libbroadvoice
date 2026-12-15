@@ -25,12 +25,13 @@ module broadvoice;
  * $Id: bitstream.h,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! Bitstream handler state */
+<*
+ Bit packing state. The layout matches the C bitstream_state_t, which the
+ C tests use directly.
+*>
 struct BitstreamState
 {
-    uint bitstream; /*! The bit stream. */
-    int residue; /*! The residual bits in bitstream. */
-    int pos; /*! The number of bytes written to or read from the buffer so far. */
+    uint bitstream;     /* the bit stream */
+    int residue;        /* the residual bits in bitstream */
+    int pos;            /* bytes written to or read from the buffer so far */
 }
-
-/*- End of file ------------------------------------------------------------*/

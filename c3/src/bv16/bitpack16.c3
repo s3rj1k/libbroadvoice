@@ -24,57 +24,40 @@ module broadvoice::bv16;
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-/*! \file */
+//  Bit allocation of a BV16 frame (80 bits):
+//      2 LSP indices (7, 7), pitch lag (7), pitch gain (5), excitation
+//      log-gain (4), 10 excitation vector indices (5 each)
 
-/*
- *  The following is the bit table within the bit structure for
- *  BroadVoice16
- *
- *  int16_t  bit_table[] =
- *  {
- *        7, 7,                           // LSP
- *        7,                              // Pitch Lag
- *        5,                              // Pitch Gain
- *        4,                              // Excitation Vector Log-Gain
- *        5, 5, 5, 5, 5, 5, 5, 5, 5, 5    // Excitation Vector
- *  };
- */
-
-fn int bv16_bitpack(char* packedStream, Bv16BitStream* bitStruct) @export("bv16_bitpack")
+<*
+ Pack the frame parameters into out. Returns the number of bytes written.
+ @require out.len >= BYTES_PER_FRAME
+*>
+fn usz BitStream.pack(&self, char[] out)
 {
     BitstreamState bs;
-    int i;
-
-    bitstream_init(&bs);
-    bitstream_put(&bs, packedStream, (uint) bitStruct.lspidx[0], 7);
-    bitstream_put(&bs, packedStream, (uint) bitStruct.lspidx[1], 7);
-    bitstream_put(&bs, packedStream, (uint) bitStruct.ppidx, 7);
-    bitstream_put(&bs, packedStream, (uint) bitStruct.bqidx, 5);
-    bitstream_put(&bs, packedStream, (uint) bitStruct.gidx, 4);
-    
-    for (i = 0;  i < 10;  i++)
-    {
-        bitstream_put(&bs, packedStream, (uint) bitStruct.qvidx[i], 5);
-    }
-    bitstream_flush(&bs, packedStream);
-    return bs.pos;
+    bs.init();
+    bs.put(out, (uint)self.lspidx[0], 7);
+    bs.put(out, (uint)self.lspidx[1], 7);
+    bs.put(out, (uint)self.ppidx, 7);
+    bs.put(out, (uint)self.bqidx, 5);
+    bs.put(out, (uint)self.gidx, 4);
+    foreach (q : self.qvidx) bs.put(out, (uint)q, 5);
+    bs.flush(out);
+    return (usz)bs.pos;
 }
 
-fn void bv16_bitunpack(char* packedStream, Bv16BitStream* bitStruct) @export("bv16_bitunpack")
+<*
+ Unpack the frame parameters from in.
+ @require in.len >= BYTES_PER_FRAME
+*>
+fn void BitStream.unpack(&self, char[] in)
 {
     BitstreamState bs;
-    int i;
-
-    bitstream_init(&bs);
-
-    bitStruct.lspidx[0] = (short) bitstream_get(&bs, packedStream, 7);
-    bitStruct.lspidx[1] = (short) bitstream_get(&bs, packedStream, 7);
-    bitStruct.ppidx = (short) bitstream_get(&bs, packedStream, 7);
-    bitStruct.bqidx = (short) bitstream_get(&bs, packedStream, 5);
-    bitStruct.gidx = (short) bitstream_get(&bs, packedStream, 4);
-
-    for (i = 0;  i < 10;  i++)
-    {
-        bitStruct.qvidx[i] = (short) bitstream_get(&bs, packedStream, 5);
-    }
+    bs.init();
+    self.lspidx[0] = (short)bs.get(in, 7);
+    self.lspidx[1] = (short)bs.get(in, 7);
+    self.ppidx = (short)bs.get(in, 7);
+    self.bqidx = (short)bs.get(in, 5);
+    self.gidx = (short)bs.get(in, 4);
+    foreach (&q : self.qvidx) *q = (short)bs.get(in, 5);
 }

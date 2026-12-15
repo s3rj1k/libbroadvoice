@@ -26,147 +26,90 @@ module broadvoice::bv32;
  * $Id: bv32lspdec.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
-
-fn void bv32_lspdec(Float* lspq,
-                    short* lspidx,
-                    Float* lsppm,
-                    Float* lspq_last) @export("bv32_lspdec")
+<*
+ MA-predicted LSP vector from the predictor memory.
+ @require lsppm.len == LPCO * LSPPORDER && elsp.len == LPCO
+*>
+fn void lsp_predict(Float[] lsppm, Float[] elsp) @private
 {
-    Float[LPCO] elsp;
-    Float[LPCO] lspe;
-    Float[LPCO] lspeq1;
-    Float[LPCO] lspeq2;
-    Float a0;
-    Float* fp1;
-    Float* fp2;
-    Float* fp3;
-    int i;
-    int k;
-    int lsfdordr;
-
-    /* CALCULATE ESTIMATED (MA-PREDICTED) LSP VECTOR */
-    fp1 = &bv32_lspp[0];
-    fp2 = lsppm;
-    for (i = 0;  i < LPCO;  i++)
+    for (int i = 0; i < LPCO; i++)
     {
-        a0 = 0.0f;
-        for (k = 0;  k < LSPPORDER;  k++)
-        {
-            a0 += *fp1++ * *fp2++;
-        }
+        Float a0 = 0.0;
+        for (int k = 0; k < LSPPORDER; k++) a0 += LSPP[i * LSPPORDER + k] * lsppm[i * LSPPORDER + k];
         elsp[i] = a0;
     }
+}
 
-    /* PERFORM FIRST-STAGE VQ CODEBOOK DECODE */
-    vqdec(&lspeq1[0], lspidx[0], &bv32_lspecb1[0], LPCO);
+<*
+ Push the prediction errors lspe into the LSP MA predictor memory.
+ @require lsppm.len == LPCO * LSPPORDER && lspe.len == LPCO
+*>
+fn void lsp_update_memory(Float[] lsppm, Float[] lspe) @private
+{
+    for (int i = LPCO - 1; i >= 0; i--)
+    {
+        Float[] row = lsppm[i * LSPPORDER : LSPPORDER];
+        for (int k = LSPPORDER - 1; k > 0; k--) row[k] = row[k - 1];
+        row[0] = lspe[i];
+    }
+}
 
-    /* PERFORM SECOND-STAGE VQ CODEBOOK DECODE */
-    vqdec(&lspeq2[0], lspidx[1], &bv32_lspecb21[0], SVD1);
-    vqdec(&lspeq2[0] + SVD1, lspidx[2], &bv32_lspecb22[0], SVD2);
+<*
+ Decode the LSPs of a frame from the VQ indices (first stage, then a split
+ second stage). If the first LSPs are out of order (a bit error), the
+ previous frame's LSPs are used.
 
-    /* GET OVERALL QUANTIZER OUTPUT VECTOR OF THE TWO-STAGE VQ */
-    /* AND CALCULATE QUANTIZED LSP */
-    for (i = 0;  i < LPCO;  i++)
+ @param [inout] lspq : "the decoded LSPs"
+ @param [in] lspidx : "the three VQ indices"
+ @param [inout] lsppm : "LSP MA predictor memory"
+ @param [in] lspq_last : "the previous frame's LSPs"
+ @require lspq.len == LPCO && lspidx.len == 3 && lspq_last.len == LPCO
+*>
+fn void lspdec(Float[] lspq, short[] lspidx, Float[] lsppm, Float[] lspq_last) @private
+{
+    Float[LPCO] elsp @noinit;
+    Float[LPCO] lspe @noinit;
+    Float[LPCO] lspeq1 @noinit;
+    Float[LPCO] lspeq2 @noinit;
+
+    lsp_predict(lsppm, &elsp);
+
+    lspeq1[..] = LSPECB1[lspidx[0] * LPCO : LPCO];
+    lspeq2[:SVD1] = LSPECB21[lspidx[1] * SVD1 : SVD1];
+    lspeq2[SVD1:SVD2] = LSPECB22[lspidx[2] * SVD2 : SVD2];
+
+    for (int i = 0; i < LPCO; i++)
     {
         lspe[i] = lspeq1[i] + lspeq2[i];
-        lspq[i] = lspe[i] + elsp[i] + bv32_lspmean[i];
+        lspq[i] = lspe[i] + elsp[i] + LSPMEAN[i];
     }
 
-    /* detect bit-errors based on ordering property */
-    if (lspq[0] < 0.0)
+    // detect bit errors from the ordering of the first LSPs
+    if (!stblchck(lspq[:SVD1]))
     {
-        lsfdordr = 1;
-    }
-    else
-    {
-        lsfdordr = 0;
-    }
-    for (i = 1;  i < SVD1;  i++)
-    {
-        if (lspq[i] - lspq[i-1] < 0.0)
-        {
-            lsfdordr = 1;
-        }
-    }
-
-    /* substitute LSP and MA predictor update if bit-error detected */
-    if (lsfdordr)
-    {
-        for (i = 0;  i < LPCO;  i++)
+        for (int i = 0; i < LPCO; i++)
         {
             lspq[i] = lspq_last[i];
-            lspe[i] = lspq[i] - elsp[i] - bv32_lspmean[i];
+            lspe[i] = lspq[i] - elsp[i] - LSPMEAN[i];
         }
     }
 
-    /* UPDATE LSP MA PREDICTOR MEMORY */
-    i = LPCO * LSPPORDER - 1;
-    fp3 = &lsppm[i];
-    fp2 = &lsppm[i - 1];
-    for (i = LPCO - 1;  i >= 0;  i--)
-    {
-        for (k = LSPPORDER;  k > 1;  k--)
-        {
-            *fp3-- = *fp2--;
-        }
-        *fp3-- = lspe[i];
-        fp2--;
-    }
+    lsp_update_memory(lsppm, &lspe);
 
-    /* ENSURE CORRECT ORDERING & MINIMUM SPACING TO GUARANTEE STABILITY */
-    stblz_lsp(lspq, LPCO);
+    // guarantee a stable LPC filter
+    stblz_lsp(lspq);
 }
 
-fn void vqdec(Float* xq /* VQ output vector (quantized version of input vector) */,
-              short idx /* VQ codebook index for the nearest neighbor */,
-              Float* cb /* VQ codebook */,
-              int vdim) @local
+<*
+ Update the LSP predictor memory for a lost frame that reuses lspq.
+ @require lspq.len == LPCO
+*>
+fn void lspplc(Float[] lspq, Float[] lsppm) @private
 {
-    int j;
-    int k;
+    Float[LPCO] elsp @noinit;
+    Float[LPCO] lspe @noinit;
 
-    j = idx * vdim;
-    for (k = 0;  k < vdim;  k++)
-    {
-        xq[k] = cb[j + k];
-    }
-}
-
-fn void bv32_lspplc(Float* lspq, Float* lsppm) @export("bv32_lspplc")
-{
-    Float[LPCO] elsp;
-    Float a0;
-    Float* fp1;
-    Float* fp2;
-    Float* fp3;
-    int i;
-    int k;
-
-    /* CALCULATE ESTIMATED (MA-PREDICTED) LSP VECTOR */
-    fp1 = &bv32_lspp[0];
-    fp2 = lsppm;
-    for (i = 0;  i < LPCO;  i++)
-    {
-        a0 = 0.0f;
-        for (k = 0;  k < LSPPORDER;  k++)
-        {
-            a0 += *fp1++ * *fp2++;
-        }
-        elsp[i] = a0;
-    }
-
-    /* UPDATE LSP MA PREDICTOR MEMORY */
-    i = LPCO * LSPPORDER - 1;
-    fp3 = &lsppm[i];
-    fp2 = &lsppm[i - 1];
-    for (i = LPCO - 1;  i >= 0;  i--)
-    {
-        for (k = LSPPORDER;  k > 1;  k--)
-        {
-            *fp3-- = *fp2--;
-        }
-        *fp3-- = lspq[i] - bv32_lspmean[i] - elsp[i];
-        fp2--;
-    }
+    lsp_predict(lsppm, &elsp);
+    for (int i = 0; i < LPCO; i++) lspe[i] = lspq[i] - LSPMEAN[i] - elsp[i];
+    lsp_update_memory(lsppm, &lspe);
 }

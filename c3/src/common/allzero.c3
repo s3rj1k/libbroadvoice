@@ -26,60 +26,42 @@ module broadvoice;
  * $Id: allzero.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+const int MAXDIM @local = 160;      /* maximum vector dimension */
+const int MAXORDER @local = LPCO;   /* maximum filter order */
 
-const MAXDIM @local = 160; /* maximum vector dimension */
-const MAXORDER @local = LPCO; /* maximum filter order */
+<*
+ All-zero (prediction error) filter A(z): y[n] = sum(a[i]*x[n-i], i = 0..m),
+ where m = mem.len is the filter order. x and y may be the same slice.
 
-fn void azfilter(Float* a /* (i) prediction coefficients                  */,
-                 int m /* (i) LPC order                                */,
-                 Float* x /* (i) input signal vector                      */,
-                 Float* y /* (o) output signal vector                     */,
-                 int lg /* (i) size of filtering                        */,
-                 Float* mem /* (i/o) filter memory before filtering         */,
-                 short update) @export("azfilter")
+ @param [in] a : "the m + 1 prediction coefficients"
+ @param [in] x : "the input signal"
+ @param [out] y : "the output signal"
+ @param [inout] mem : "the filter memory, newest sample first"
+ @param update : "store the filter memory after filtering"
+ @require mem.len <= MAXORDER && x.len <= MAXDIM
+ @require a.len == mem.len + 1 && y.len == x.len
+*>
+fn void azfilter(Float[] a, Float[] x, Float[] y, Float[] mem, bool update)
 {
-    Float[MAXORDER + MAXDIM] buf; /* buffer for filter memory & signal */
-    Float a0;
-    Float* fp0;
-    Float* fp1;
-    int i;
-    int n;
+    // buf holds the memory (oldest first) followed by the input
+    Float[MAXORDER + MAXDIM] buf @noinit;
+    int m = (int)mem.len;
+    int lg = (int)x.len;
 
-    /* copy filter memory to beginning part of temporary buffer */
-    fp0 = &mem[m - 1];
-    for (i = 0;  i < m;  i++)
+    for (int i = 0; i < m; i++) buf[i] = mem[m - 1 - i];
+
+    for (int n = 0; n < lg; n++)
     {
-        buf[i] = *fp0--;    /* this buffer is used to avoid memory shifts */
-    }
-
-    /* if lg == 0 the memory update below copies the memory back unchanged */
-    fp1 = &buf[m - 1];
-
-    /* loop through every element of the current vector */
-    for (n = 0;  n < lg;  n++)
-    {
-        /* perform multiply-adds along the delay line of filter */
-        fp1 = &buf[n];
-        a0 = 0.0f;
-        for (i = m;  i > 0;  i--)
-        {
-            a0 += *fp1++ * a[i];
-        }
-
-        /* update the temporary buffer for filter memory */
-        *fp1 = x[n];
-
-        /* do the last multiply-add separately and get the output */
+        Float a0 = 0.0;
+        for (int i = m; i > 0; i--) a0 += buf[n + m - i] * a[i];
+        buf[n + m] = x[n];
+        // the last multiply-add is done separately
         y[n] = a0 + x[n] * a[0];
     }
 
-    /* get the filter memory after filtering the current vector */
+    // newest first; with lg == 0 this copies the memory back unchanged
     if (update)
     {
-        for (i = 0;  i < m;  i++)
-        {
-            mem[i] = *fp1--;
-        }
+        for (int i = 0; i < m; i++) mem[i] = buf[lg + m - 1 - i];
     }
 }

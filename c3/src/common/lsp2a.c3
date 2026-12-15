@@ -26,48 +26,39 @@ module broadvoice;
  * $Id: lsp2a.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+const Float PI @local = 3.14159265358979;
 
-const OR @local = (LPCO+1); /* Maximum LPC order */
-const PI @local = 3.14159265358979;
+<*
+ Convert line spectral pairs to LPC predictor coefficients.
 
-fn void lsp2a(Float* lsp /* (i) LSP vector       */,
-              Float* a) @export("lsp2a")
+ @param [in] lsp : "the LPCO line spectral pairs"
+ @param [out] a : "the LPCO + 1 predictor coefficients"
+ @require lsp.len == LPCO && a.len == LPCO + 1
+*>
+fn void lsp2a(Float[] lsp, Float[] a)
 {
-    Float c1;
-    Float c2;
-    Float[OR] p;
-    Float[OR] q;
-    int orderd2;
-    int n;
-    int i;
-    int nor;
+    Float[LPCO + 1] p;
+    Float[LPCO + 1] q;
 
-    orderd2=LPCO/2;
-    for (i = 1; i <= LPCO ; i++)
+    // Q and P polynomials, less the (1 +- z^-1) factors
+    p[0] = 1.0;
+    q[0] = 1.0;
+    for (int n = 1; n <= LPCO / 2; n++)
     {
-        p[i] = q[i]= 0.0;
-    }
-    /* Get Q & P polyn. less the (1 +- z-1) ( or (1 +- z-2) ) factor */
-    p[0] = q[0] = 1.0;
-    for (n = 1; n <= orderd2; n++)
-    {
-        nor= 2 * n;
-        c1 = 2.0 * cos((double)PI*lsp[nor-1]);
-        c2 = 2.0 * cos((double)PI*lsp[nor-2]);
-        for (i = nor; i >= 2; i--)
+        int nor = 2 * n;
+        Float c1 = 2.0 * cos(PI * lsp[nor - 1]);
+        Float c2 = 2.0 * cos(PI * lsp[nor - 2]);
+        for (int i = nor; i >= 2; i--)
         {
-            q[i] += q[i-2] - c1*q[i-1];
-            p[i] += p[i-2] - c2*p[i-1];
+            q[i] += q[i - 2] - c1 * q[i - 1];
+            p[i] += p[i - 2] - c2 * p[i - 1];
         }
         q[1] -= c1;
         p[1] -= c2;
     }
-    /* Get the the predictor coeff. */
+
+    // the predictor coefficients
     a[0] = 1.0;
     a[1] = 0.5 * (p[1] + q[1]);
-    for (i=1, n=2; i < LPCO ; i++, n++)
-    {
-        a[n] = 0.5 * (p[i] + p[n] + q[n] - q[i]);
-    }
+    for (int i = 1, int n = 2; i < LPCO; i++, n++) a[n] = 0.5 * (p[i] + p[n] + q[n] - q[i]);
 }

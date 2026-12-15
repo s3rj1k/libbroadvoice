@@ -26,183 +26,117 @@ module broadvoice::bv32;
  * $Id: bv32decoder.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Reset the decoder to its initial state. Returns self.
 
-fn Bv32DecodeState* bv32_decode_init(Bv32DecodeState* s) @export("bv32_decode_init")
+ Not inlined: in new_decoder() LLVM would merge malloc() and the zeroing into
+ calloc(), which the allocation failure tests cannot intercept.
+*>
+fn Decoder* Decoder.init(&self) @noinline
 {
-    int i;
-
-    if (s == null)
-    {
-        if ((s = (Bv32DecodeState*) malloc(Bv32DecodeState::size)) == null)
-        {
-            return null;
-        }
-    }
-    for (i = 0;  i < LPCO;  i++)
-    {
-        s.lsplast[i] = (Float)(i + 1)/(Float)(LPCO + 1);
-    }
-    fzero(&s.stsym[0], LPCO);
-    fzero(&s.ltsym[0], LTMOFF);
-    fzero(&s.lgpm[0], LGPORDER);
-    fzero(&s.lsppm[0], LPCO*LSPPORDER);
-    fzero(&s.dezfm[0], PFO);
-    fzero(&s.depfm[0], PFO);
-    s.cfecount = 0;
-    s.idum = 0;
-    s.scplcg = 1.0;
-    s.per = 0;
-    s.e_ = 0.0;
-    for (i = 0;  i < LPCO;  i++)
-    {
-        s.atplc[i + 1] = 0.0;
-    }
-    s.pp_last = 100;
-    s.prevlg[0] = MINE;
-    s.prevlg[1] = MINE;
-    s.lgq_last = MINE;
-    s.lmax = -100.0;
-    s.lmin = 100.0;
-    s.lmean = 8.0;
-    s.x1 = 13.5;
-    s.level = 13.5;
-    s.nclglim = 0;
-    s.lctimer = 0;
-    return s;
+    *self = {};
+    for (int i = 0; i < LPCO; i++) self.lsplast[i] = (Float)(i + 1) / (Float)(LPCO + 1);
+    self.scplcg = 1.0;
+    self.pp_last = 100;
+    self.prevlg[0] = MINE;
+    self.prevlg[1] = MINE;
+    self.lgq_last = MINE;
+    self.lmax = -100.0;
+    self.lmin = 100.0;
+    self.lmean = 8.0;
+    self.x1 = 13.5;
+    self.level = 13.5;
+    return self;
 }
 
-fn int bv32_decode(Bv32DecodeState* ds,
-                   short* amp,
-                   char* in,
-                   int len) @export("bv32_decode")
+<*
+ Allocate and initialize a decoder; release it with free().
+*>
+fn Decoder*? new_decoder()
 {
-    Float[FRSZ] xq;
-    Float[LTMOFF + FRSZ] ltsym;
-    Float[LPCO + 1] a;
-    Float[LPCO] lspq;
-    Float[3] bq;
-    Float[NSF] gainq;
-    Float[NSF] lgq;
-    Float e_;
-    short pp;
-    short i;
-    Float bss;
-    Bv32BitStream bs;
-    int ii;
-    int outlen;
+    Decoder* s = (Decoder*)malloc(Decoder::size);
+    if (s == null) return OUT_OF_MEMORY~;
+    return s.init();
+}
 
-    outlen = 0;
-    for (ii = 0;  ii < len;  ii += 20)
+fn void Decoder.free(&self)
+{
+    free(self);
+}
+
+<*
+ Decode whole encoded frames. Returns the number of samples written to amp:
+ FRSZ per BYTES_PER_FRAME bytes.
+
+ @param [out] amp : "the decoded 16 kHz speech"
+ @param [in] code : "the encoded frames"
+ @require code.len % BYTES_PER_FRAME == 0 : "only whole frames can be decoded"
+ @require amp.len >= code.len / BYTES_PER_FRAME * FRSZ
+*>
+fn usz Decoder.decode(&self, short[] amp, char[] code)
+{
+    Float[FRSZ] xq @noinit;
+    Float[LTMOFF + FRSZ] ltsym @noinit;
+    Float[LPCO + 1] a @noinit;
+    Float[LPCO] lspq @noinit;
+    Float[3] bq @noinit;
+    Float[NSF] gainq @noinit;
+    Float[NSF] lgq @noinit;
+    BitStream bs;
+    usz outlen = 0;
+
+    for (usz ii = 0; ii < code.len; ii += BYTES_PER_FRAME)
     {
-        bv32_bitunpack(&in[ii], &bs);
+        bs.unpack(code[ii:BYTES_PER_FRAME]);
+        self.cfecount = 0;
 
-        /* Reset frame erasure counter */
-        ds.cfecount = 0;
+        // spectral information
+        lspdec(&lspq, &bs.lspidx, &self.lsppm, &self.lsplast);
+        lsp2a(&lspq, &a);
 
-        /* Decode spectral information */
-        bv32_lspdec(&lspq[0], &bs.lspidx[0], &ds.lsppm[0], &ds.lsplast[0]);
-        lsp2a(&lspq[0],	&a[0]);
+        // pitch period and taps
+        int pp = bs.ppidx + MINPP;
+        pp3dec(bs.bqidx, &bq);
 
-        /* Decode pitch period & 3 pitch predictor taps */
-        pp = (bs.ppidx + MINPP);
-        bv32_pp3dec(bs.bqidx, &bq[0]);
-
-        /* Decode excitation gain */
-        for (i = 0;  i < NSF;  i++)
+        // subframe gains, with level estimation
+        for (int i = 0; i < NSF; i++)
         {
-            gainq[i] = bv32_gaindec(&lgq[0] + i,
-                                    bs.gidx[i],
-                                    &ds.lgpm[0],
-                                    &ds.prevlg[0],
-                                    ds.level,
-                                    &ds.nclglim,
-                                    ds.lctimer);
-
-            if (ds.lctimer > 0)
-            {
-                ds.lctimer = ds.lctimer - 1;
-            }
-            if (ds.nclglim == NCLGLIM_TRAPPED)
-            {
-                ds.lctimer = LEVEL_CONVERGENCE_TIME;
-            }
-
-            /* Level estimation */
-            bv32_estlevel(ds.prevlg[0], &ds.level, &ds.lmax, &ds.lmin, &ds.lmean, &ds.x1);
+            gainq[i] = gaindec(&lgq[i], bs.gidx[i], &self.lgpm, &self.prevlg, self.level,
+                               &self.nclglim, self.lctimer);
+            if (self.lctimer > 0) self.lctimer = self.lctimer - 1;
+            if (self.nclglim == NCLGLIM_TRAPPED) self.lctimer = LEVEL_CONVERGENCE_TIME;
+            estlevel(self.prevlg[0], &self.level, &self.lmax, &self.lmin, &self.lmean, &self.x1);
         }
 
-        /* Copy state memory ltsym[] to local buffer */
-        fcopy(&ltsym[0], &ds.ltsym[0], LTMOFF);
+        // excitation, with long-term synthesis, then LPC synthesis
+        ltsym[:LTMOFF] = self.ltsym[..];
+        self.e = excdec_w_lt_synth(&ltsym, &bs.qvidx, &gainq, &bq, pp);
+        apfilter(&a, ltsym[LTMOFF:FRSZ], &xq, &self.stsym, true);
 
-        /* Decode the excitation signal */
-        bv32_excdec_w_LT_synth(&ltsym[0], &bs.qvidx[0], &gainq[0], &bq[0], pp, &e_);
+        self.pp_last = (short)pp;
+        self.ltsym[..] = ltsym[FRSZ:LTMOFF];
+        self.bq_last[..] = bq[..];
+        self.lgq_last = 0.5 * (lgq[0] + lgq[1]);
 
-        ds.e_ = e_;
+        // de-emphasis
+        azfilter(&A_PRE, &xq, &xq, &self.dezfm, true);
+        apfilter(&B_PRE, &xq, &xq, &self.depfm, true);
+        f2s(amp[outlen:FRSZ], &xq);
 
-        /* LPC synthesis filtering of excitation */
-        apfilter(&a[0], LPCO, &ltsym[0] + LTMOFF, &xq[0], FRSZ, &ds.stsym[0], 1);
-
-        /* Update pitch period of last frame */
-        ds.pp_last = pp;
-
-        /* Update signal memory */
-        fcopy(&ds.ltsym[0], &ltsym[0] + FRSZ, LTMOFF);
-        fcopy(&ds.bq_last[0], &bq[0], 3);
-
-        /* Update average quantized log-gain */
-        ds.lgq_last = 0.5*(lgq[0] + lgq[1]);
-
-        /* De-emphasis filtering */
-        azfilter(&bv32_a_pre[0], PFO, &xq[0], &xq[0], FRSZ, &ds.dezfm[0], 1);
-        apfilter(&bv32_b_pre[0], PFO, &xq[0], &xq[0], FRSZ, &ds.depfm[0], 1);
-
-        f2s(&amp[outlen], &xq[0], FRSZ);
-        fcopy(&ds.lsplast[0], &lspq[0], LPCO);
-
-        fcopy(&ds.atplc[0], &a[0], LPCO + 1);
-
-        bss = bq[0] + bq[1] + bq[2];
+        // for packet loss concealment: the LSPs, LPC filter and periodicity
+        self.lsplast[..] = lspq[..];
+        self.atplc[..] = a[..];
+        Float bss = bq[0] + bq[1] + bq[2];
         if (bss > 1.0)
         {
             bss = 1.0;
         }
         else if (bss < 0.0)
-{
-    bss = 0.0;
-}
-        ds.per = 0.5*ds.per + 0.5*bss;
+        {
+            bss = 0.0;
+        }
+        self.per = 0.5 * self.per + 0.5 * bss;
         outlen += FRSZ;
     }
     return outlen;
 }
-/*- End of function --------------------------------------------------------*/
-
-fn Bv32DecodeState* bv32_decode_new() @export("bv32_decode_new")
-{
-    Bv32DecodeState* s;
-
-    s = (Bv32DecodeState*) malloc(Bv32DecodeState::size);
-    if (s == null)
-    {
-        return null;
-    }
-    bv32_decode_init(s);
-    return s;
-}
-/*- End of function --------------------------------------------------------*/
-
-fn int bv32_decode_release(Bv32DecodeState* s) @export("bv32_decode_release")
-{
-    (void) s;
-    return 0;
-}
-/*- End of function --------------------------------------------------------*/
-
-fn int bv32_decode_free(Bv32DecodeState* s) @export("bv32_decode_free")
-{
-    free(s);
-    return 0;
-}
-/*- End of function --------------------------------------------------------*/
-/*- End of file ------------------------------------------------------------*/

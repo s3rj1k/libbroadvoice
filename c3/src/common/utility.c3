@@ -26,48 +26,15 @@ module broadvoice;
  * $Id: utility.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
-
-fn void fcopy(Float* y,
-              Float* x,
-              int size) @export("Fcopy")
+<*
+ Convert to 16-bit samples, rounding to nearest and saturating.
+ @require s.len == f.len
+*>
+fn void f2s(short[] s, Float[] f)
 {
-    Float* yp = y;
-    Float* xp = x;
-    int n = size;
-
-    while ((n--) > 0)
+    foreach (i, t : f)
     {
-        *yp++ = *xp++;
-    }
-}
-
-fn void fzero(Float* x, int size) @export("Fzero")
-{
-    Float* xp = x;
-    int n = size;
-
-    while ((n--) > 0)
-    {
-        *xp++ = 0.0;
-    }
-}
-
-fn void f2s(short* s,
-            Float* f,
-            int size) @export("F2s")
-{
-    Float t;
-    short v;
-    short* sp = s;
-    Float* fp = f;
-    int i;
-
-    for (i = 0;  i < size;  i++)
-    {
-        t = *fp++;
-
-        /* Rounding */
+        // rounding
         if (t >= 0)
         {
             t += 0.5;
@@ -76,19 +43,17 @@ fn void f2s(short* s,
         {
             t -= 0.5;
         }
-
         if (t > 32767.0)
         {
-            v = 32767;
+            s[i] = 32767;
         }
         else if (t < -32768.0)
-{
-    v = -32768;
-}
+        {
+            s[i] = -32768;
+        }
         else
         {
-            v = (short) t;
+            s[i] = (short)t;
         }
-        *sp++ = v;
     }
 }

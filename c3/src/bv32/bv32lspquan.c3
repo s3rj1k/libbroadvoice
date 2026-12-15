@@ -24,260 +24,156 @@ module broadvoice::bv32;
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-/*! \file */
+<*
+ Quantize the LSPs of a frame with a two-stage VQ of the MA prediction error:
+ an MSE first stage and a split weighted-MSE second stage (SVD1 + SVD2
+ values), whose first part only considers stable LSP vectors.
 
-fn void bv32_lspquan(Float* lspq,
-                     short* lspidx,
-                     Float* lsp,
-                     Float* lsppm) @export("bv32_lspquan")
+ @param [inout] lspq : "the quantized LSPs"
+ @param [out] lspidx : "the three VQ indices"
+ @param [in] lsp : "the LSPs to quantize"
+ @param [inout] lsppm : "LSP MA predictor memory"
+ @require lspq.len == LPCO && lspidx.len == 3 && lsp.len == LPCO
+*>
+fn void lspquan(Float[] lspq, short[] lspidx, Float[] lsp, Float[] lsppm) @private
 {
-    Float[LPCO] d;
-    Float[LPCO] w;
-    Float[LPCO] elsp;
-    Float[LPCO] lspe;
-    Float[LPCO] lspeq1;
-    Float[LPCO] lspeq2;
-    Float[LPCO] lspa;
-    Float a0;
-    Float* fp1;
-    Float* fp2;
-    Float* fp3;
-    int i;
-    int k;
+    Float[LPCO] d @noinit;
+    Float[LPCO] w @noinit;
+    Float[LPCO] elsp @noinit;
+    Float[LPCO] lspe @noinit;
+    Float[LPCO] lspeq1 @noinit;
+    Float[LPCO] lspeq2 @noinit;
+    Float[LPCO] lspa @noinit;
 
-    /* CALCULATE THE WEIGHTS FOR WEIGHTED MEAN-SQUARE ERROR DISTORTION */
-    for (i = 0;  i < LPCO - 1;  i++)
-    {
-        d[i] = lsp[i + 1] - lsp[i];       /* LSP difference vector */
-    }
+    // weights for the weighted MSE: inverse of the smaller neighbouring spacing
+    for (int i = 0; i < LPCO - 1; i++) d[i] = lsp[i + 1] - lsp[i];
     w[0] = 1.0 / d[0];
-    for (i = 1;  i < LPCO - 1;  i++)
+    for (int i = 1; i < LPCO - 1; i++)
     {
         if (d[i] < d[i - 1])
         {
-            w[i] = 1.0/d[i];
+            w[i] = 1.0 / d[i];
         }
         else
         {
-            w[i] = 1.0/d[i - 1];
+            w[i] = 1.0 / d[i - 1];
         }
     }
-    w[LPCO - 1] = 1.0/d[LPCO - 2];
+    w[LPCO - 1] = 1.0 / d[LPCO - 2];
 
-    /* CALCULATE ESTIMATED (MA-PREDICTED) LSP VECTOR */
-    fp1 = &bv32_lspp[0];
-    fp2 = lsppm;
-    for (i = 0;  i < LPCO;  i++)
-    {
-        a0 = 0.0f;
-        for (k = 0;  k < LSPPORDER;  k++)
-        {
-            a0 += *fp1++ * *fp2++;
-        }
-        elsp[i] = a0;
-    }
+    // prediction error
+    lsp_predict(lsppm, &elsp);
+    for (int i = 0; i < LPCO; i++) lspe[i] = lsp[i] - LSPMEAN[i] - elsp[i];
 
-    /* SUBTRACT LSP MEAN VALUE & ESTIMATED LSP TO GET PREDICTION ERROR */
-    for (i = 0;  i < LPCO;  i++)
-    {
-        lspe[i] = lsp[i] - bv32_lspmean[i] - elsp[i];
-    }
+    // first stage: MSE
+    lspidx[0] = (short)vqmse(&lspeq1, &lspe, &LSPECB1);
 
-    /* PERFORM FIRST-STAGE VQ CODEBOOK SEARCH, MSE VQ */
-    vqmse(&lspeq1[0], &lspidx[0], &lspe[0], &bv32_lspecb1[0], LPCO, LSPECBSZ1);
+    // second stage on the first stage's error, split in two
+    for (int i = 0; i < LPCO; i++) d[i] = lspe[i] - lspeq1[i];
+    for (int i = 0; i < SVD1; i++) lspa[i] = LSPMEAN[i] + elsp[i] + lspeq1[i];
+    lspidx[1] = (short)vqwmse_stbl(lspeq2[:SVD1], d[:SVD1], w[:SVD1], lspa[:SVD1], &LSPECB21);
+    lspidx[2] = (short)vqwmse(lspeq2[SVD1:SVD2], d[SVD1:SVD2], w[SVD1:SVD2], &LSPECB22);
 
-    /* CALCULATE QUANTIZATION ERROR VECTOR OF FIRST-STAGE VQ */
-    for (i = 0;  i < LPCO;  i++)
-    {
-        d[i] = lspe[i] - lspeq1[i];
-    }
+    for (int i = 0; i < LPCO; i++) lspe[i] = lspeq1[i] + lspeq2[i];
+    lsp_update_memory(lsppm, &lspe);
 
-    /* PERFORM SECOND-STAGE VQ CODEBOOK SEARCH */
-    for (i = 0;  i < SVD1;  i++)
-    {
-        lspa[i] = bv32_lspmean[i] + elsp[i] + lspeq1[i];
-    }
-    vqwmse_stbl(&lspeq2[0], &lspidx[1], &d[0], &w[0], &lspa[0], &bv32_lspecb21[0], SVD1, LSPECBSZ21);
-    vqwmse(&lspeq2[SVD1], &lspidx[2], &d[SVD1], &w[SVD1], &bv32_lspecb22[0], SVD2, LSPECBSZ22);
+    for (int i = 0; i < LPCO; i++) lspq[i] = lspe[i] + elsp[i] + LSPMEAN[i];
 
-    /* GET OVERALL QUANTIZER OUTPUT VECTOR OF THE TWO-STAGE VQ */
-    for (i = 0;  i < LPCO;  i++)
-    {
-        lspe[i] = lspeq1[i] + lspeq2[i];
-    }
-
-    /* UPDATE LSP MA PREDICTOR MEMORY */
-    i = LPCO * LSPPORDER - 1;
-    fp3 = &lsppm[i];
-    fp2 = &lsppm[i - 1];
-    for (i = LPCO - 1;  i >= 0;  i--)
-    {
-        for (k = LSPPORDER;  k > 1;  k--)
-        {
-            *fp3-- = *fp2--;
-        }
-        *fp3-- = lspe[i];
-        fp2--;
-    }
-
-    /* CALCULATE QUANTIZED LSP */
-    for (i = 0;  i < LPCO;  i++)
-    {
-        lspq[i] = lspe[i] + elsp[i] + bv32_lspmean[i];
-    }
-
-    /* ENSURE CORRECT ORDERING & MINIMUM SPACING TO GUARANTEE STABILITY */
-    stblz_lsp(lspq, LPCO);
+    // guarantee a stable LPC filter
+    stblz_lsp(lspq);
 }
 
-/* MSE VQ */
-fn void vqmse(Float* xq /* VQ output vector (quantized version of input vector) */,
-              short* idx /* VQ codebook index for the nearest neighbor */,
-              Float* x /* input vector */,
-              Float* cb /* VQ codebook */,
-              int vdim /* vector dimension */,
-              int cbsz) @local
+<*
+ MSE vector quantization of x with codebook cb. Returns the index and sets
+ xq to the chosen codevector.
+ @require xq.len == x.len && cb.len % x.len == 0
+*>
+fn int vqmse(Float[] xq, Float[] x, Float[] cb) @private
 {
-    Float* fp1;
-    Float dmin;
-    Float d;
-    int j;
-    int k;
-    Float e;
-
-    fp1 = cb;
-    dmin = 1.0e30;
-    for (j = 0;  j < cbsz;  j++)
+    int vdim = (int)x.len;
+    int cbsz = (int)cb.len / vdim;
+    Float dmin = 1.0e30;
+    int idx = 0;
+    for (int j = 0; j < cbsz; j++)
     {
-        d = 0.0f;
-        for (k = 0;  k < vdim;  k++)
+        Float d = 0.0;
+        for (int k = 0; k < vdim; k++)
         {
-            e = x[k] - (*fp1++);
+            Float e = x[k] - cb[j * vdim + k];
             d += e * e;
         }
         if (d < dmin)
         {
             dmin = d;
-            *idx = (short) j;
+            idx = j;
         }
     }
-
-    j = *idx * vdim;
-    for (k = 0;  k < vdim;  k++)
-    {
-        xq[k] = cb[j + k];
-    }
+    xq[..] = cb[idx * vdim : vdim];
+    return idx;
 }
 
-/* WMSE VQ with enforcement of ordering property */
-fn void vqwmse_stbl(Float* xq /* VQ output vector (quantized version of input vector) */,
-                    short* idx /* VQ codebook index for the nearest neighbor */,
-                    Float* x /* input vector */,
-                    Float* w /* weights for weighted Mean-Square Error */,
-                    Float* xa /* lsp approximation */,
-                    Float* cb /* VQ codebook */,
-                    int vdim /* vector dimension */,
-                    int cbsz) @local
+<*
+ Weighted-MSE vector quantization of x with codebook cb, considering only
+ codevectors that, added to xa, give a stable (non-negative, ordered) LSP
+ vector. Falls back to index 1 if there is none.
+ @require xq.len == x.len && w.len == x.len && xa.len == x.len && cb.len % x.len == 0
+*>
+fn int vqwmse_stbl(Float[] xq, Float[] x, Float[] w, Float[] xa, Float[] cb) @private
 {
-    Float a0;
-    Float* fp1;
-    Float* fp2;
-    Float dmin;
-    Float d;
-    Float[LPCO] xqc;
-    int j;
-    int k;
-    int stbl;
-
-    fp1 = cb;
-    dmin = 1.0e30;
-    *idx = -1;
-    for (j = 0;  j < cbsz;  j++)
+    Float[LPCO] xqc @noinit;
+    int vdim = (int)x.len;
+    int cbsz = (int)cb.len / vdim;
+    Float dmin = 1.0e30;
+    int idx = -1;
+    for (int j = 0; j < cbsz; j++)
     {
-        /* Check stability */
-        fp2 = fp1;
-        xqc[0] = xa[0] + *fp2++;
-        stbl = (xqc[0] < 0.0)  ?  0  :  1;
-        for (k = 1;  k < vdim;  k++)
+        Float[] c = cb[j * vdim : vdim];
+        for (int k = 0; k < vdim; k++) xqc[k] = xa[k] + c[k];
+        bool stable = stblchck(xqc[:vdim]);
+        Float d = 0.0;
+        for (int k = 0; k < vdim; k++)
         {
-            xqc[k]  = xa[k] + *fp2++;
-            if (xqc[k] - xqc[k-1] < 0.0)
-            {
-                stbl = 0;
-            }
-        }
-
-        /* Calculate distortion */
-        d = 0.0f;
-        for (k = 0; k < vdim; k++)
-        {
-            a0 = x[k] - *fp1++;
+            Float a0 = x[k] - c[k];
             d += w[k] * a0 * a0;
         }
-
-        if (stbl > 0)
+        if (stable && d < dmin)
         {
-            if (d < dmin)
-            {
-                dmin = d;
-                *idx = (short) j;
-            }
+            dmin = d;
+            idx = j;
         }
     }
-
-    if (*idx == -1)
-    {
-        //printf("\nWARNING: Encoder-decoder synchronization lost for clean channel!!!\n");
-        *idx = 1;
-    }
-
-    fp1 = cb + (*idx)*vdim;
-    for (k = 0;  k < vdim;  k++)
-    {
-        xq[k] = *fp1++;
-    }
+    // no stable codevector: encoder-decoder synchronization is lost
+    if (idx == -1) idx = 1;
+    xq[..] = cb[idx * vdim : vdim];
+    return idx;
 }
 
-/* MSE VQ */
-fn void vqwmse(Float* xq /* VQ output vector (quantized version of input vector) */,
-               short* idx /* VQ codebook index for the nearest neighbor */,
-               Float* x /* input vector */,
-               Float* w /* weights for weighted Mean-Square Error */,
-               Float* cb /* VQ codebook */,
-               int vdim /* vector dimension */,
-               int cbsz) @local
+<*
+ Weighted-MSE vector quantization of x with codebook cb. If no distance is
+ below the initial bound (e.g. infinite weights from coincident LSPs), the
+ first codevector is used.
+ @require xq.len == x.len && w.len == x.len && cb.len % x.len == 0
+*>
+fn int vqwmse(Float[] xq, Float[] x, Float[] w, Float[] cb) @private
 {
-    Float a0;
-    Float* fp1;
-    Float dmin;
-    Float d;
-    int j;
-    int k;
-
-    fp1 = cb;
-    dmin = 1.0e30;
-    /* If no distance beats dmin (e.g. infinite/NaN weights from coincident
-       LSPs), fall back to the first codevector rather than leaving *idx
-       unset and indexing outside the codebook. */
-    *idx = 0;
-    for (j = 0;  j < cbsz;  j++)
+    int vdim = (int)x.len;
+    int cbsz = (int)cb.len / vdim;
+    Float dmin = 1.0e30;
+    int idx = 0;
+    for (int j = 0; j < cbsz; j++)
     {
-        d = 0.0f;
-        for (k = 0;  k < vdim;  k++)
+        Float d = 0.0;
+        for (int k = 0; k < vdim; k++)
         {
-            a0 = x[k] - *fp1++;
-            d += w[k]*a0*a0;
+            Float a0 = x[k] - cb[j * vdim + k];
+            d += w[k] * a0 * a0;
         }
         if (d < dmin)
         {
             dmin = d;
-            *idx = (short) j;
+            idx = j;
         }
     }
-
-    j = *idx * vdim;
-    for (k = 0;  k < vdim;  k++)
-    {
-        xq[k] = cb[j + k];
-    }
+    xq[..] = cb[idx * vdim : vdim];
+    return idx;
 }

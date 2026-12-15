@@ -26,68 +26,58 @@ module broadvoice::bv16;
  * $Id: bv16levelest.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Track the maximum, minimum and mean log-gain and estimate the input level
+ from the log-gains above a threshold. Returns that threshold.
 
-fn Float estlevel(Float lg,
-                  Float* level,
-                  Float* lmax,
-                  Float* lmin,
-                  Float* lmean,
-                  Float* x1,
-                  short ngfae,
-                  short nggalgc,
-                  Float* estl_alpha_min) @export("estlevel")
+ @param lg : "the current log-gain"
+ @param ngfae : "number of good frames after an erasure"
+ @param nggalgc : "number of good frames since the gain change limit hit"
+*>
+fn Float estlevel(Float lg, Float* level, Float* lmax, Float* lmin, Float* lmean, Float* x1,
+                  int ngfae, int nggalgc, Float* estl_alpha_min) @private
 {
-    Float lth;
-
-    /* Reset forgetting factor for Lmin to fast decay.  This is to avoid Lmin staying at an
-    incorrect low level compensating for the possibility it has caused incorrect bit-error
-    declaration by making the estimated level too low. */
+    // Reset the forgetting factor for lmin to fast decay, so lmin does not stay
+    // at a wrong low level after it may have caused a bit-error declaration
+    // by making the estimated level too low. Back to regular decay after
+    // NFDM frames of fast decay.
     if (nggalgc == 0)
     {
         *estl_alpha_min = ESTL_ALPHA1;
     }
-    /* Reset forgetting factor for Lmin to regular decay if fast decay has taken place for
-    the past Nfdm frames. */
-    else if (nggalgc == NFDM+1)
+    else if (nggalgc == NFDM + 1)
     {
         *estl_alpha_min = ESTL_ALPHA;
     }
 
-    /* update the new maximum, minimum, & mean of log-gain */
+    // new maximum, or attenuate toward lmean
     if (lg > *lmax)
     {
-        *lmax=lg;	/* use new log-gain as max if it is > max */
+        *lmax = lg;
     }
     else
     {
-        *lmax=*lmean+ESTL_ALPHA*(*lmax-*lmean); /* o.w. attenuate toward lmean */
+        *lmax = *lmean + ESTL_ALPHA * (*lmax - *lmean);
     }
 
-    if (lg < *lmin && ngfae == LGPORDER+1 && nggalgc > LGPORDER
-       )
+    // new minimum (then back to regular decay), or attenuate toward lmean
+    if (lg < *lmin && ngfae == LGPORDER + 1 && nggalgc > LGPORDER)
     {
-        *lmin=lg;	/* use new log-gain as min if it is < min */
-        /* Reset forgetting factor for Lmin to regular decay in case it has been on
-        fast decay since it has now found a new minimum level. */
+        *lmin = lg;
         *estl_alpha_min = ESTL_ALPHA;
     }
     else
     {
-        *lmin=*lmean+(*estl_alpha_min)*(*lmin-*lmean); /* o.w. attenuate toward lmean */
+        *lmin = *lmean + *estl_alpha_min * (*lmin - *lmean);
     }
+    *lmean = ESTL_BETA * *lmean + ESTL_BETA1 * (0.5 * (*lmax + *lmin));
 
-    *lmean=ESTL_BETA*(*lmean)+ESTL_BETA1*(0.5*(*lmax+*lmin));
-
-    /* update estimated input level, by calculating a running average
-    (using an exponential window) of log-gains exceeding lmean */
-    lth=*lmean+ESTL_TH*(*lmax-*lmean);
+    // running average (exponential window) of log-gains exceeding lmean
+    Float lth = *lmean + ESTL_TH * (*lmax - *lmean);
     if (lg > lth)
     {
-        *x1=ESTL_A*(*x1)+ESTL_A1*lg;
-        *level=ESTL_A*(*level)+ESTL_A1*(*x1);
+        *x1 = ESTL_A * *x1 + ESTL_A1 * lg;
+        *level = ESTL_A * *level + ESTL_A1 * *x1;
     }
-
-    return	lth;
-
+    return lth;
 }

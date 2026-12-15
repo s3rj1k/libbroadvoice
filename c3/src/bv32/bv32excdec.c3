@@ -26,58 +26,47 @@ module broadvoice::bv32;
  * $Id: bv32excdec.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Decode the excitation of one frame (NSF subframes, each with its own gain)
+ and run the long-term synthesis filter. Returns the energy of the scaled
+ excitation of the last subframe.
 
-fn void bv32_excdec_w_LT_synth(Float* ltsymd /* long-term synthesis filter memory at decoder*/,
-                               short* idx /* excitation codebook index array for current subframe */,
-                               Float* gainq /* quantized linear gains for sub-subframes */,
-                               Float* b /* coefficient of 3-tap pitch predictor */,
-                               short pp /* pitch period (# of 8 kHz samples) */,
-                               Float* ee_) @export("bv32_excdec_w_LT_synth")
+ @param [inout] ltsym : "long-term synthesis filter memory, LTMOFF + FRSZ"
+ @param [in] idx : "excitation codebook index of each vector"
+ @param [in] gainq : "quantized linear gain of each subframe"
+ @param [in] b : "the 3-tap pitch predictor"
+ @param pp : "pitch period"
+ @require ltsym.len == LTMOFF + FRSZ && idx.len == NVPSF && gainq.len == NSF && b.len == 3
+*>
+fn Float excdec_w_lt_synth(Float[] ltsym, short[] idx, Float[] gainq, Float[] b, int pp) @private
 {
-    Float a0;
-    Float* fp1;
-    Float* fp2;
-    Float* fp3;
-    Float gain;
-    int i;
-    int m;
-    int n;
-    int id;
-    short* ip;
-    Float e_ = 0.0;         /* always set in the loop below */
-    Float t;
+    Float e = 0.0;
+    int base = LTMOFF - pp + 1;         // pitch-predicted sample for k = 0
 
-    ip = idx;
-    fp1 = &ltsymd[LTMOFF]; /* fp1 points to 1st sample of current subframe */
-    fp2 = &ltsymd[LTMOFF - pp + 1];
-    for (i = 0;  i < NSF;  i++)   /* loop through sub-subframes */
+    for (int i = 0; i < NSF; i++)
     {
-        e_ = 0.0;
-        for (m = 0;  m < SFRSZ;  m += VDIM)   /* loop thru vectors in sub-subframe */
+        e = 0.0;
+        for (int m = 0; m < SFRSZ; m += VDIM)
         {
-            id = *ip++;   /* get codebook index of current vector */
-            if (id < CBSZ)
-            {
-                gain = gainq[i];
-            }
-            else
+            // sign is folded into the codebook index
+            int id = idx[(i * SFRSZ + m) / VDIM];
+            Float gain = gainq[i];
+            if (id >= CBSZ)
             {
                 gain = -gainq[i];
                 id -= CBSZ;
             }
-            fp3 = &bv32_cccb[id*VDIM];
-            for (n = 0;  n < VDIM;  n++)
+            for (int n = 0; n < VDIM; n++)
             {
-                a0  = b[0] * *fp2--;
-                a0 += b[1] * *fp2--;
-                a0 += b[2] * *fp2;/* a0=pitch predicted value of LT syn filt */
-                t = *fp3++ * gain;
-                e_ += t*t;
-                *fp1++ = a0 + t; /* add scale codevector to a0 */
-                fp2 = &fp2[3];    /* prepare fp2 for filtering next sample */
+                int k = i * SFRSZ + m + n;
+                Float a0 = b[0] * ltsym[base + k];
+                a0 += b[1] * ltsym[base + k - 1];
+                a0 += b[2] * ltsym[base + k - 2];       // pitch predicted value
+                Float t = CCCB[id * VDIM + n] * gain;
+                e += t * t;
+                ltsym[LTMOFF + k] = a0 + t;             // add the scaled codevector
             }
         }
     }
-    *ee_ = e_;
+    return e;
 }

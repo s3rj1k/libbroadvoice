@@ -26,83 +26,59 @@ module broadvoice;
  * $Id: levdur.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+<*
+ Levinson-Durbin recursion: LPC coefficients a from the autocorrelations r.
 
-/*  Levinson-Durbin recursion */
-fn void levinson(Float* r /* (i): autocorrelation coefficients */,
-                 Float* a /* (o): LPC coefficients */,
-                 Float* old_a /* (i/o): LPC coefficients of previous frame */,
-                 int m) @export("Levinson")
+ If the autocorrelations are ill-conditioned, a keeps the previous frame's
+ coefficients old_a; otherwise old_a is updated to the new a.
+
+ @param [in] r : "the autocorrelations, lags 0 .. m"
+ @param [inout] a : "the m + 1 LPC coefficients"
+ @param [inout] old_a : "the previous frame's LPC coefficients"
+ @require r.len >= a.len && old_a.len == a.len && a.len >= 2
+*>
+fn void levinson(Float[] r, Float[] a, Float[] old_a)
 {
-    Float alpha;
-    Float a0;
-    Float a1;
-    Float rc;
-    Float* aip;
-    Float* aib;
-    Float* alp;
-    int mh;
-    int minc;
-    int ip;
-
-    *a = 1.0;
-    do ILLCOND:
+    if (durbin(r, a))
     {
-    if (*r <= 0.0)
-    {
-        break ILLCOND;
+        old_a[..] = a[..];
     }
-
-    /* start durbin's recursion */
-    rc = - *(r + 1) / *r;
-    *(a + 1) = rc;
-    alpha = *r + *(r+1) * rc;
-    if (alpha <= 0.0)
+    else
     {
-        break ILLCOND;
+        a[..] = old_a[..];
     }
-    for (minc = 2;  minc <= m;  minc++)
+}
+
+<*
+ The recursion itself. Returns false if it is ill-conditioned.
+*>
+fn bool durbin(Float[] r, Float[] a) @private
+{
+    int m = (int)a.len - 1;
+
+    a[0] = 1.0;
+    if (r[0] <= 0.0) return false;
+
+    Float rc = -r[1] / r[0];
+    a[1] = rc;
+    Float alpha = r[0] + r[1] * rc;
+    if (alpha <= 0.0) return false;
+
+    for (int minc = 2; minc <= m; minc++)
     {
-        a0 = 0.0;
-        aip = a;
-        aib = r + minc;
-        for (ip = 0;  ip <= minc - 1;  ip++)
-        {
-            a0 = a0 + *aib-- * *aip++;
-        }
+        Float a0 = 0.0;
+        for (int ip = 0; ip <= minc - 1; ip++) a0 = a0 + r[minc - ip] * a[ip];
         rc = -a0 / alpha;
-        mh = minc / 2;
-        aip = a + 1;
-        aib = a + minc - 1;
-        for (ip = 1;  ip <= mh;  ip++)
+        int mh = minc / 2;
+        for (int ip = 1; ip <= mh; ip++)
         {
-            a1 = *aip + rc * *aib;
-            *aib = *aib + rc * *aip;
-            aib--;
-            *aip++ = a1;
+            Float a1 = a[ip] + rc * a[minc - ip];
+            a[minc - ip] = a[minc - ip] + rc * a[ip];
+            a[ip] = a1;
         }
-        *(a+minc) = rc;
+        a[minc] = rc;
         alpha = alpha + rc * a0;
-        if (alpha <= 0.0)
-        {
-            break ILLCOND;
-        }
+        if (alpha <= 0.0) return false;
     }
-
-    aip = a;
-    alp = old_a;
-    for (ip = 0;  ip <= m;  ip++)
-    {
-        *alp++ = *aip++;
-    }
-
-    return;
-    };
-    /* illcond: */
-    aip = a;
-    alp = old_a;
-    for (ip = 0;  ip <= m;  ip++)
-    {
-        *aip++ = *alp++;
-    }
+    return true;
 }

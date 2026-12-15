@@ -24,228 +24,154 @@ module broadvoice::bv32;
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-/*! \file */
+const usz BYTES_PER_FRAME = 20;         /* encoded size of one frame */
 
-fn Bv32EncodeState* bv32_encode_init(Bv32EncodeState* s) @export("bv32_encode_init")
+<*
+ Reset the encoder to its initial state. Returns self.
+
+ Not inlined: in new_encoder() LLVM would merge malloc() and the zeroing into
+ calloc(), which the allocation failure tests cannot intercept.
+*>
+fn Encoder* Encoder.init(&self) @noinline
 {
-    int k;
-
-    if (s == null)
-    {
-        if ((s = (Bv32EncodeState*) malloc(Bv32EncodeState::size)) == null)
-        {
-            return null;
-        }
-    }
-    fzero(&s.lgpm[0], LGPORDER);
-    s.allast[0] = 1.0;
-    fzero(&s.allast[0] + 1, LPCO);
-    for (k = 0;  k < LPCO;  k++)
-    {
-        s.lsplast[k] = (Float) (k + 1)/(Float)(LPCO + 1);
-    }
-    fzero(&s.lsppm[0], LPCO*LSPPORDER);
-    fzero(&s.x[0], XOFF);
-    fzero(&s.xwd[0], XDOFF);
-    fzero(&s.dq[0], XOFF);
-    fzero(&s.stpem[0], LPCO);
-    fzero(&s.stwpm[0], LPCO);
-    fzero(&s.dfm[0], DFO);
-    fzero(&s.stnfm[0], LPCO);
-    fzero(&s.stsym[0], LPCO);
-    fzero(&s.ltsym[0], MAXPP1 + FRSZ);
-    fzero(&s.ltnfm[0], MAXPP1 + FRSZ);
-    s.cpplast = 12*CPP_SCALE;
-    fzero(&s.hpfzm[0],HPO);
-    fzero(&s.hpfpm[0],HPO);
-    s.prevlg[0] = MINE;
-    s.prevlg[1] = MINE;
-    s.lmax = -100.0;
-    s.lmin = 100.0;
-    s.lmean = 8.0;
-    s.x1 = 13.5;
-    s.level = 13.5;
-    return s;
+    *self = {};
+    self.allast[0] = 1.0;
+    for (int k = 0; k < LPCO; k++) self.lsplast[k] = (Float)(k + 1) / (Float)(LPCO + 1);
+    self.cpplast = 12 * CPP_SCALE;
+    self.prevlg[0] = MINE;
+    self.prevlg[1] = MINE;
+    self.lmax = -100.0;
+    self.lmin = 100.0;
+    self.lmean = 8.0;
+    self.x1 = 13.5;
+    self.level = 13.5;
+    return self;
 }
 
-fn int bv32_encode(Bv32EncodeState* cs,
-                   char* out,
-                   short* amp,
-                   int len) @export("bv32_encode")
+<*
+ Allocate and initialize an encoder; release it with free().
+*>
+fn Encoder*? new_encoder()
 {
-    Float[LX] x;
-    Float[LX] dq;
-    Float[FRSZ] xw;
-    Float[LPCO + 1] r;
-    Float[LPCO + 1] a;
-    Float[LPCO + 1] aw;
-    Float[LPCO] lsp;
-    Float[LPCO] lspq;
-    Float[VDIM * CBSZ] cbs;
-    Float[SFRSZ] qv;
-    Float[3] bq;
-    Float beta;
-    Float[2] gainq;
-    Float lg;
-    Float e;
-    Float ee;
-    Float ppt;
-    int pp;
-    int cpp;
-    int i;
-    int issf;
-    Float* fp0;
-    Float* fp1;
-    Bv32BitStream bs;
-    int ii;
-    int outlen;
-    char* outp = out;
+    Encoder* s = (Encoder*)malloc(Encoder::size);
+    if (s == null) return OUT_OF_MEMORY~;
+    return s.init();
+}
 
-    outlen = 0;
-    for (ii = 0;  ii < len;  ii += FRSZ)
+fn void Encoder.free(&self)
+{
+    free(self);
+}
+
+<*
+ Encode whole frames of 16 kHz 16-bit speech. Returns the number of bytes
+ written to out: BYTES_PER_FRAME per FRSZ samples.
+
+ @param [out] out : "the encoded frames"
+ @param [in] amp : "the speech samples"
+ @require amp.len % FRSZ == 0 : "only whole frames can be encoded"
+ @require out.len >= amp.len / FRSZ * BYTES_PER_FRAME
+*>
+fn usz Encoder.encode(&self, char[] out, short[] amp)
+{
+    Float[LX] x @noinit;                /* signal buffer */
+    Float[LX] dq @noinit;               /* quantized short-term prediction error */
+    Float[FRSZ] xw @noinit;             /* perceptually weighted signal */
+    Float[LPCO + 1] r @noinit;
+    Float[LPCO + 1] a @noinit;
+    Float[LPCO + 1] aw @noinit;
+    Float[LPCO] lsp @noinit;
+    Float[LPCO] lspq @noinit;
+    Float[VDIM * CBSZ] cbs @noinit;
+    Float[SFRSZ] qv @noinit;
+    Float[3] bq @noinit;
+    Float[NSF] gainq @noinit;
+    BitStream bs;
+    usz outlen = 0;
+
+    for (usz ii = 0; ii < amp.len; ii += FRSZ)
     {
-        /* Copy state memory to local memory buffers */
-        fcopy(&x[0], &cs.x[0], XOFF);
-        for (i = 0;  i < FRSZ;  i++)
-        {
-            x[XOFF + i] = (Float) amp[ii + i];
-        }
+        x[:XOFF] = self.x[..];
+        for (usz i = 0; i < FRSZ; i++) x[XOFF + i] = (Float)amp[ii + i];
 
-        /* High pass filtering & pre-emphasis filtering */
-        azfilter(&bv32_hpfb[0], HPO, &x[0] + XOFF, &x[0] + XOFF, FRSZ, &cs.hpfzm[0], 1);
-        apfilter(&bv32_hpfa[0], HPO, &x[0] + XOFF, &x[0] + XOFF, FRSZ, &cs.hpfpm[0], 1);
+        // high-pass and pre-emphasis filtering
+        azfilter(&HPFB, x[XOFF:FRSZ], x[XOFF:FRSZ], &self.hpfzm, true);
+        apfilter(&HPFA, x[XOFF:FRSZ], x[XOFF:FRSZ], &self.hpfpm, true);
+        self.x[..] = x[FRSZ:XOFF];
 
-        /* Copy to coder state */
-        fcopy(&cs.x[0], &x[0] + FRSZ, XOFF);
+        // LPC analysis with an asymmetrical window, with spectral smoothing
+        autocor(&r, x[LX - WINSZ:WINSZ], &WINL);
+        for (int i = 0; i <= LPCO; i++) r[i] *= SSTWIN[i];
+        levinson(&r, &a, &self.allast);
 
-        /* Perform lpc analysis with asymmetrical window */
-        autocor(&r[0], &x[0] + LX - WINSZ, &bv32_winl[0], WINSZ, LPCO);	/* get autocorrelation lags */
+        // bandwidth expansion, LSP conversion and quantization
+        for (int i = 0; i <= LPCO; i++) a[i] *= BWEL[i];
+        a2lsp(&a, &lsp, &self.lsplast);
+        lspquan(&lspq, &bs.lspidx, &lsp, &self.lsppm);
+        lsp2a(&lspq, &a);
 
-        for (i = 0;  i <= LPCO;  i++)
-        {
-            r[i] *= bv32_sstwin[i];	/* apply spectral smoothing */
-        }
-        levinson(&r[0], &a[0], &cs.allast[0], LPCO); 			/* Levinson-Durbin recursion */
-        for (i = 0;  i <= LPCO;  i++)
-        {
-            a[i] *= bwel[i];
-        }
+        // LPC prediction residual
+        dq[:XOFF] = self.dq[..];
+        azfilter(&a, x[XOFF:FRSZ], dq[XOFF:FRSZ], &self.stpem, true);
 
-        a2lsp(&a[0], &lsp[0], &cs.lsplast[0]);
+        // the weighted LPC filter is the noise feedback filter; perceptually
+        // weighted speech
+        for (int i = 0; i <= LPCO; i++) aw[i] = STWAL[i] * a[i];
+        apfilter(&aw, dq[XOFF:FRSZ], &xw, &self.stwpm, true);
 
-        bv32_lspquan(&lspq[0], &bs.lspidx[0], &lsp[0], &cs.lsppm[0]);
+        // pitch: coarse estimate with 8:1 decimation, then refined, with the
+        // single-tap predictor coefficient
+        int cpp = coarsepitch(&xw, &self.xwd, &self.dfm, self.cpplast);
+        self.cpplast = cpp;
+        Float ppt;
+        int pp = refinepitch(&dq, cpp, &ppt);
+        bs.ppidx = (short)(pp - MINPP);
 
-        lsp2a(&lspq[0], &a[0]);
+        // 3 pitch predictor taps with minimum residual energy
+        bs.bqidx = (short)pitchtapquan(&dq, pp, &bq);
 
-        /* Calculate LPC prediction residual */
-        fcopy(&dq[0], &cs.dq[0], XOFF); 			/* copy dq() state to buffer */
-        azfilter(&a[0], LPCO, &x[0] + XOFF, &dq[0] + XOFF, FRSZ, &cs.stpem[0], 1);
-
-        /* Use weighted version of LPC filter as noise feedback filter */
-        for (i = 0;  i <= LPCO;  i++)
-        {
-            aw[i] = stwal[i]*a[i];
-        }
-
-        /* Get perceptually weighted version of speech */
-        apfilter(&aw[0], LPCO, &dq[0] + XOFF, &xw[0], FRSZ, &cs.stwpm[0], 1);
-
-        /* Get the coarse version of pitch period using 8:1 decimation */
-        cpp = bv32_coarsepitch(&xw[0], &cs.xwd[0], &cs.dfm[0], cs.cpplast);
-        cs.cpplast = cpp;
-
-        /* Refine the pitch period in the neighborhood of coarse pitch period
-           also calculate the pitch predictor tap for single-tap predictor */
-        pp = bv32_refinepitch(&dq[0], cpp, &ppt);
-        bs.ppidx = (short) (pp - MINPP);
-
-        /* vq 3 pitch predictor taps with minimum residual energy */
-        bs.bqidx = (short) bv32_pitchtapquan(&dq[0], pp, &bq[0]);
-
-        /* get coefficients for long-term noise feedback filter */
+        // long-term noise feedback filter coefficient
+        Float beta;
         if (ppt > 1.0)
         {
             beta = LTWFL;
         }
         else if (ppt < 0.0)
-{
-    beta = 0.0;
-}
+        {
+            beta = 0.0;
+        }
         else
         {
-            beta = LTWFL*ppt;
+            beta = LTWFL * ppt;
         }
 
-        /* Loop over excitation sub-frames */
-        for (issf = 0;  issf < NSF;  issf++)
+        for (int issf = 0; issf < NSF; issf++)
         {
-            /* Calculate pitch prediction residual */
-            fp0 = &dq[0] + XOFF + issf*SFRSZ;
-            fp1 = &dq[0] + XOFF + issf*SFRSZ - (sz)(pp - 2) - 1;
-            ee = 0.0;
-            for (i = 0;  i < SFRSZ;  i++)
+            // pitch prediction residual energy
+            int o = XOFF + issf * SFRSZ;
+            int q = o - pp + 1;
+            Float ee = 0.0;
+            for (int i = 0; i < SFRSZ; i++)
             {
-                e = *fp0++ - bq[0]*fp1[0] - bq[1] * fp1[-1] - bq[2] * fp1[-2];
-                fp1++;
-                ee += e*e;
+                Float e = dq[o + i] - bq[0] * dq[q + i] - bq[1] * dq[q + i - 1] - bq[2] * dq[q + i - 2];
+                ee += e * e;
             }
 
-            /* Log-gain quantization within each sub-frame */
-            lg = (ee < TMINE)  ?  MINE  :  log(ee/SFRSZ)/log(2.0);
-            bs.gidx[issf] = (short) bv32_gainquan(&gainq[0] + issf, lg, &cs.lgpm[0], &cs.prevlg[0], cs.level);
+            // log-gain quantization and level estimation
+            Float lg = (ee < TMINE) ? MINE : log(ee / SFRSZ) / log(2.0);
+            bs.gidx[issf] = (short)gainquan(&gainq[issf], lg, &self.lgpm, &self.prevlg, self.level);
+            estlevel(self.prevlg[0], &self.level, &self.lmax, &self.lmin, &self.lmean, &self.x1);
 
-            /* Level Estimation */
-            bv32_estlevel(cs.prevlg[0], &cs.level, &cs.lmax, &cs.lmin, &cs.lmean, &cs.x1);
-
-            /* Scale the excitation codebook */
-            for (i = 0;  i < (VDIM*CBSZ);  i++)
-            {
-                cbs[i] = gainq[issf]*bv32_cccb[i];
-            }
-
-            /* Perform noise feedback coding of the excitation signal */
-            bv32_excquan(&qv[0], &bs.qvidx[0] + issf*NVPSSF, &dq[0] + XOFF + issf*SFRSZ, &aw[0], &bq[0], beta, &cs.ltsym[0], &cs.ltnfm[0], &cs.stnfm[0], &cbs[0], pp);
-
-            /* Update quantized short-term prediction residual buffer */
-            fcopy(&dq[0] + XOFF + issf*SFRSZ, &qv[0], SFRSZ);
+            // noise feedback coding of the excitation with the scaled codebook
+            for (int i = 0; i < VDIM * CBSZ; i++) cbs[i] = gainq[issf] * CCCB[i];
+            excquan(&qv, bs.qvidx[issf * NVPSSF:NVPSSF], dq[o:SFRSZ], &aw, &bq, beta,
+                    &self.ltsym, &self.ltnfm, &self.stnfm, &cbs, pp);
+            dq[o:SFRSZ] = qv[..];
         }
 
-        /* update state memory */
-        fcopy(&cs.dq[0], &dq[0] + FRSZ, XOFF);
-        fcopy(&cs.lsplast[0], &lspq[0], LPCO);
-        i = bv32_bitpack(outp, &bs);
-        outp += i;
-        outlen += i;
+        self.dq[..] = dq[FRSZ:XOFF];
+        self.lsplast[..] = lspq[..];
+        outlen += bs.pack(out[outlen:BYTES_PER_FRAME]);
     }
     return outlen;
 }
-/*- End of function --------------------------------------------------------*/
-
-fn Bv32EncodeState* bv32_encode_new() @export("bv32_encode_new")
-{
-    Bv32EncodeState* s;
-
-    s = (Bv32EncodeState*) malloc(Bv32EncodeState::size);
-    if (s == null)
-    {
-        return null;
-    }
-    bv32_encode_init(s);
-    return s;
-}
-/*- End of function --------------------------------------------------------*/
-
-fn int bv32_encode_release(Bv32EncodeState* s) @export("bv32_encode_release")
-{
-    (void) s;
-    return 0;
-}
-/*- End of function --------------------------------------------------------*/
-
-fn int bv32_encode_free(Bv32EncodeState* s) @export("bv32_encode_free")
-{
-    free(s);
-    return 0;
-}
-/*- End of function --------------------------------------------------------*/
-/*- End of file ------------------------------------------------------------*/

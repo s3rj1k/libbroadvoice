@@ -26,168 +26,119 @@ module broadvoice::bv16;
  * $Id: bv16gaindec.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
-
-fn Float gaindec(Float* lgq,
-                 short gidx,
-                 Float* lgpm,
-                 Float* prevlg /* previous log gains (last two frames) */,
-                 Float level,
-                 short* nggalgc,
-                 Float* lg_el) @export("gaindec")
+<*
+ Index into the gain change limit table LGCLIMIT, from the level and the
+ log-gains of the last two frames.
+*>
+fn int lgclimit_index(Float[] prevlg, Float level) @private
 {
-    Float gainq;
-    Float elg;
-    Float lgc;
-    Float lgq_nh;
-    int i;
-    int n;
-    int k;
-
-    /* calculate estimated log-gain */
-    elg = 0;
-    for (i = 0;  i < LGPORDER;  i++)
-    {
-        elg += bv16_lgp[i]*lgpm[i];
-    }
-
-    elg += bv16_lgmean;
-
-    /* Calculate decoded log-gain */
-    *lgq = bv16_lgpecb[gidx] + elg;
-
-    /* next higher gain */
-    if (gidx < LGPECBSZ - 1)
-    {
-        lgq_nh = bv16_lgpecb_nh[gidx] + elg;
-        if (*lgq < 0.0  &&  fabs(lgq_nh) < fabs(*lgq))
-        {
-            /* To avoid thresholding when the enc Q makes it below the threshold */
-            *lgq = 0.0;
-        }
-    }
-
-    /* look up from lgclimit() table the maximum log gain change allowed */
-    i = (int) ((prevlg[0] - level - LGLB) * 0.5); /* get column index */
+    int i = (int)((prevlg[0] - level - LGLB) * 0.5);       // column
     if (i >= NGB)
     {
         i = NGB - 1;
     }
     else if (i < 0)
-{
-    i = 0;
-}
-    n = (int) ((prevlg[0] - prevlg[1] - LGCLB) * 0.5);  /* get row index */
+    {
+        i = 0;
+    }
+    int n = (int)((prevlg[0] - prevlg[1] - LGCLB) * 0.5);  // row
     if (n >= NGCB)
     {
         n = NGCB - 1;
     }
     else if (n < 0)
-{
-    n = 0;
+    {
+        n = 0;
+    }
+    return i * NGCB + n;
 }
 
-    i = i*NGCB + n;
+<*
+ Decode the gain of a frame. Returns the linear gain.
 
-    /* update log-gain predictor memory,
-    check whether decoded log-gain exceeds lgclimit */
-    for (k = LGPORDER - 1;  k > 0;  k--)
+ @param [out] lgq : "the decoded log-gain"
+ @param gidx : "the gain codebook index"
+ @param [inout] lgpm : "log-gain predictor memory"
+ @param [inout] prevlg : "log-gains of the last two frames"
+ @param level : "estimated input level"
+ @param [inout] nggalgc : "good frames since the gain change limit was hit"
+ @param [out] lg_el : "log-gain for level estimation"
+ @require lgpm.len == LGPORDER && prevlg.len == 2
+*>
+fn Float gaindec(Float* lgq, int gidx, Float[] lgpm, Float[] prevlg, Float level, short* nggalgc,
+                 Float* lg_el) @private
+{
+    // estimated log-gain
+    Float elg = 0.0;
+    foreach (i, p : LGP) elg += p * lgpm[i];
+    elg += LGMEAN;
+
+    Float q = LGPECB[gidx] + elg;
+    // Don't threshold when the encoder's quantizer took the gain below it
+    if (gidx < LGPECBSZ - 1)
     {
-        lgpm[k] = lgpm[k - 1];
+        Float lgq_nh = LGPECB_NH[gidx] + elg;       // next higher gain
+        if (q < 0.0 && fabs(lgq_nh) < fabs(q)) q = 0.0;
     }
 
-    lgc = *lgq - prevlg[0];
-    if ((lgc > bv16_lgclimit[i])  &&  (gidx > 0))   /* if decoded log-gain exceeds limit */
+    int i = lgclimit_index(prevlg, level);
+
+    // update the predictor memory; limit the log-gain change
+    for (int k = LGPORDER - 1; k > 0; k--) lgpm[k] = lgpm[k - 1];
+    Float lgc = q - prevlg[0];
+    if (lgc > LGCLIMIT[i] && gidx > 0)
     {
-        *lgq = prevlg[0];	 /* use the log-gain of previous frame */
-        lgpm[0] = *lgq - elg;
+        q = prevlg[0];                  // keep the log-gain of the previous frame
+        lgpm[0] = q - elg;
         *nggalgc = 0;
-        *lg_el = bv16_lgclimit[i] + prevlg[0];
+        *lg_el = LGCLIMIT[i] + prevlg[0];
     }
     else
     {
-        lgpm[0] = bv16_lgpecb[gidx];
+        lgpm[0] = LGPECB[gidx];
         *nggalgc = *nggalgc + 1;
-        if (*nggalgc > NFDM)
-        {
-            *nggalgc = NFDM + 1;
-        }
-        *lg_el = *lgq;
+        if (*nggalgc > NFDM) *nggalgc = NFDM + 1;
+        *lg_el = q;
     }
-
-    /* update log-gain predictor memory */
     prevlg[1] = prevlg[0];
-    prevlg[0] = *lgq;
+    prevlg[0] = q;
+    *lgq = q;
 
-    /* convert quantized log-gain to linear domain */
-    gainq = pow(2.0, 0.5 * *lgq);
-
-    return gainq;
+    // to the linear domain
+    return pow(2.0, 0.5 * q);
 }
 
-fn Float gaindec_fe(Float lgq_last, Float* lgpm) @export("gaindec_fe")
+<*
+ Update the log-gain predictor memory for a lost frame. Returns lgq_last.
+ @require lgpm.len == LGPORDER
+*>
+fn Float gaindec_fe(Float lgq_last, Float[] lgpm) @private
 {
-    Float elg;
-    int i;
-
-    /* calculate estimated log-gain */
-    elg = 0.0f;
-    for (i = 0;  i < LGPORDER;  i++)
-    {
-        elg += bv16_lgp[i]*lgpm[i];
-    }
-
-    /* update log-gain predictor memory */
-    for (i = LGPORDER - 1;  i > 0;  i--)
-    {
-        lgpm[i] = lgpm[ i- 1];
-    }
-    lgpm[0] = lgq_last - bv16_lgmean - elg;
-
+    Float elg = 0.0;
+    foreach (i, p : LGP) elg += p * lgpm[i];
+    for (int i = LGPORDER - 1; i > 0; i--) lgpm[i] = lgpm[i - 1];
+    lgpm[0] = lgq_last - LGMEAN - elg;
     return lgq_last;
 }
 
-fn void gainplc(Float e_,
-                Float* lgeqm,
-                Float* lgqm) @export("gainplc")
+<*
+ Update the gain quantizer memories during packet loss concealment, from the
+ energy e of the concealed excitation.
+ @require lgeqm.len >= GPO && lgqm.len == 2
+*>
+fn void gainplc(Float e, Float[] lgeqm, Float[] lgqm) @private
 {
-    int k;
-    Float pe;
-    Float lg;
-    Float mrlg;
-    Float elg;
-    Float lge;
+    Float pe = INVFRSZ * e;
+    Float lg = MINLG;
+    if (pe - TMINLG > 0.0) lg = log(pe) / log(2.0);
+    Float mrlg = lg - LGMEAN;
 
-    pe = INVFRSZ*e_;
+    Float elg = 0.0;
+    for (int k = 0; k < GPO; k++) elg += LGP[k] * lgeqm[k];
+    Float lge = mrlg - elg;             // predicted log-gain error
 
-    if (pe - TMINLG > 0.0)
-    {
-        lg = log(pe)/log(2.0);
-    }
-    else
-    {
-        lg = MINLG;
-    }
-
-    mrlg = lg - bv16_lgmean;
-
-    elg = 0.0;
-    for (k = 0;  k < GPO;  k++)
-    {
-        elg += bv16_lgp[k]*lgeqm[k];
-    }
-
-    /* Predicted log-gain error */
-    lge = mrlg - elg;
-
-    /* Update quantizer memory */
-    for (k = GPO - 1;  k > 0;  k--)
-    {
-        lgeqm[k] = lgeqm[k - 1];
-    }
+    for (int k = GPO - 1; k > 0; k--) lgeqm[k] = lgeqm[k - 1];
     lgeqm[0] = lge;
-
-    /* Update quantized log-gain memory */
     lgqm[1] = lgqm[0];
     lgqm[0] = lg;
 }

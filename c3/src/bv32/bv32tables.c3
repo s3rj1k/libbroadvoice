@@ -26,11 +26,10 @@ module broadvoice::bv32;
  * $Id: bv32tables.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-/*! \file */
+// Codec tables. bv32_pp9cb stays an exported global under its C name: the
+// C test suite replaces it (tests/test_interpose.c).
 
-/* spec */
-/* log-gain change limitation */
-Float[*] bv32_lgclimit @export("bv32_lgclimit") =
+const Float[*] LGCLIMIT =
 {
      0.00000,   0.13477,   2.26563,   2.94336,   4.71875,   0.00000,   0.00000,   0.00000,   0.00000,   0.00000,   0.00000,
      0.00000,   0.64453,   4.90039,   3.38281,   4.58203,   5.69336,   0.00000,   0.00000,   0.00000,   0.00000,   0.00000,
@@ -53,7 +52,7 @@ Float[*] bv32_lgclimit @export("bv32_lgclimit") =
 };
 
 /* spec */
-Float[*] bv32_lspecb1 @export("bv32_lspecb1") =
+const Float[*] LSPECB1 =
 {
     -0.00384521, -0.00849915, -0.01591492, -0.00360107, -0.00013733,  0.00610352,  0.01640320, -0.00166321,
     -0.00511169, -0.01313782, -0.01698303, -0.00103760, -0.01216125, -0.00427246, -0.00271606,  0.00846863,
@@ -186,7 +185,7 @@ Float[*] bv32_lspecb1 @export("bv32_lspecb1") =
 };
 
 /* spec */
-Float[*] bv32_lspecb21 @export("bv32_lspecb21") =
+const Float[*] LSPECB21 =
 {
      0.00281525,  0.00292778,  0.00433731,
     -0.00021553, -0.00037766, -0.00252151,
@@ -223,7 +222,7 @@ Float[*] bv32_lspecb21 @export("bv32_lspecb21") =
 };
 
 /* spec */
-Float[*] bv32_lspecb22 @export("bv32_lspecb22") =
+const Float[*] LSPECB22 =
 {
      0.00223160, -0.00800133, -0.00899124,  0.00006485,  0.00058365,
      0.00498199,  0.00384903, -0.00713539, -0.00961494, -0.00307274,
@@ -260,7 +259,7 @@ Float[*] bv32_lspecb22 @export("bv32_lspecb22") =
 };
 
 /* spec */
-Float[*] bv32_lspmean @export("bv32_lspmean") =  	/* mean value of LSP components */
+const Float[*] LSPMEAN =  	/* mean value of LSP components */
 {
     0.0551453,
     0.1181030,
@@ -273,7 +272,7 @@ Float[*] bv32_lspmean @export("bv32_lspmean") =  	/* mean value of LSP component
 };
 
 /* spec */
-Float[*] bv32_lspp @export("bv32_lspp") =  	/* LSP Predictor Coefficients */
+const Float[*] LSPP =  	/* LSP Predictor Coefficients */
 {
     0.7401123, 0.6939697, 0.6031494, 0.5333862, 0.4295044, 0.3234253, 0.2177124, 0.1162720,
     0.7939453, 0.7693481, 0.6712036, 0.5919189, 0.4750366, 0.3556519, 0.2369385, 0.1181030,
@@ -286,7 +285,7 @@ Float[*] bv32_lspp @export("bv32_lspp") =  	/* LSP Predictor Coefficients */
 };
 
 /* spec */
-Float[*] bv32_lgpecb @export("bv32_lgpecb") =  	/* Log-Gain Prediction Error CodeBook */
+const Float[*] LGPECB =  	/* Log-Gain Prediction Error CodeBook */
 {
     -4.91895,
     -3.75049,
@@ -323,7 +322,7 @@ Float[*] bv32_lgpecb @export("bv32_lgpecb") =  	/* Log-Gain Prediction Error Cod
 };
 
 /* spec */
-Float[*] bv32_lgp @export("bv32_lgp") =	 	/* Log-Gain Predictor */
+const Float[*] LGP =	 	/* Log-Gain Predictor */
 {
     0.5913086,
     0.5251160,
@@ -344,10 +343,10 @@ Float[*] bv32_lgp @export("bv32_lgp") =	 	/* Log-Gain Predictor */
 };
 
 /* spec */
-Float bv32_lgmean @export("bv32_lgmean") = 11.82031;
+const Float LGMEAN = 11.82031;
 
 /* spec */
-Float[*] bv32_cccb @export("bv32_cccb") =
+const Float[*] CCCB =
 {
     -0.537476,  0.974976, -0.631104, -0.617920,
      1.145142,  1.222534, -1.252441,  0.616211,
@@ -484,16 +483,16 @@ Float[*] bv32_pp9cb @export("bv32_pp9cb") =
 };
 
 /* Pre-Emphasis or De-Emphasis Filter */
-Float[*] bv32_a_pre @export("bv32_a_pre") = { 1.0, PEAPFC };
-Float[*] bv32_b_pre @export("bv32_b_pre") = { 1.0, PEAZFC };
+const Float[*] A_PRE = { 1.0, PEAPFC };
+const Float[*] B_PRE = { 1.0, PEAZFC };
 
 /* Combined High-Pass & Pre-Emphasis Filter */
-Float[*] bv32_hpfa @export("bv32_hpfa") = {1.00000000000000,  PEAPFC-(127.0/128), PEAPFC*(-127.0/128)};
-Float[*] bv32_hpfb @export("bv32_hpfb") = {255.0/256,  255.0/256*(PEAZFC-1.0), -255.0/256*PEAZFC};
+const Float[*] HPFA = {1.00000000000000,  PEAPFC-(127.0/128), PEAPFC*(-127.0/128)};
+const Float[*] HPFB = {255.0/256,  255.0/256*(PEAZFC-1.0), -255.0/256*PEAZFC};
 
 /* spec */
 /* coarse pitch search */
-Float[*] bv32_adf @export("bv32_adf") =
+const Float[*] ADF =
 {
      1.00000000000000,
     -3.56023061648011,
@@ -503,7 +502,7 @@ Float[*] bv32_adf @export("bv32_adf") =
 };
 
 /* spec */
-Float[*] bv32_bdf @export("bv32_bdf") =
+const Float[*] BDF =
 {
      0.0322952,
     -0.1028824,
@@ -512,12 +511,12 @@ Float[*] bv32_bdf @export("bv32_bdf") =
      0.0322952
 };
 
-Float[*] bv32_x @export("bv32_x") = {0.125, 0.25, 0.375, 0.5};
-Float[*] bv32_x2 @export("bv32_x2") = {0.015625, 0.0625, 0.140625, 0.25}; /* square of x[] */
-Float[*] bv32_MPTH @export("bv32_MPTH") = {0.7, 0.55, 0.48, 0.37};
+const Float[*] X = {0.125, 0.25, 0.375, 0.5};
+const Float[*] X2 = {0.015625, 0.0625, 0.140625, 0.25}; /* square of x[] */
+const Float[*] MPTH = {0.7, 0.55, 0.48, 0.37};
 
 /* spec */
-Float[*] bv32_winl @export("bv32_winl") =
+const Float[*] WINL =
 {
     0.0001831,
     0.0006714,
@@ -682,7 +681,7 @@ Float[*] bv32_winl @export("bv32_winl") =
 };
 
 /* spec */
-Float[*] bv32_sstwin @export("bv32_sstwin") =
+const Float[*] SSTWIN =
 {
     1.00003162253432,
     0.99950664035278,
@@ -695,14 +694,14 @@ Float[*] bv32_sstwin @export("bv32_sstwin") =
     0.96891079029551
 };
 
-int[*] bv32_idxord @export("bv32_idxord") =
+const int[*] IDXORD =
 {
      0,  1,  2,  3,  4,  8, 16,  5,  9, 17,  6, 10, 18,  7, 11, 19,
     12, 20, 24, 13, 21, 25, 14, 22, 26, 15, 23, 27, 28, 29, 30, 31
 };
 
 /* spec */
-Float[*] bv32_lgpecb_nh @export("bv32_lgpecb_nh") =  	/* Log-Gain Prediction Error Next-Higher CodeBook */
+const Float[*] LGPECB_NH =  	/* Log-Gain Prediction Error Next-Higher CodeBook */
 {
     -3.75049,
     -3.09082,
