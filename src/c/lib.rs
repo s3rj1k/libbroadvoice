@@ -1,7 +1,6 @@
 //! The broadvoice crate as the C library, without Rust's standard library.
 //!
-//! The C API is the crate's `#[no_mangle]` functions and tables, exported
-//! from here; this crate adds what a `no_std` library needs to link (not in
+//! The C API is the crate's `#[no_mangle]` functions, exported from here; this crate adds what a `no_std` library needs to link (not in
 //! test builds, which have the standard library's).
 #![cfg_attr(not(test), no_std)]
 

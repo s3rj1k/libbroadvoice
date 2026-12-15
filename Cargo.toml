@@ -7,7 +7,7 @@ edition = "2024"
 rust-version = "1.85"
 publish = false
 
-# The codecs, with their Rust API and their C API (no_std); capi/ builds
+# The codecs, with their Rust API and their C API (no_std); src/c/ builds
 # them into the C library, libbroadvoice.so and libbroadvoice.a
 [lib]
 name = "broadvoice"
@@ -16,8 +16,8 @@ path = "src/lib.rs"
 [dependencies]
 
 [workspace]
-members = ["capi"]
-default-members = [".", "capi"]
+members = ["src/c"]
+default-members = [".", "src/c"]
 
 [profile.release]
 opt-level = 3

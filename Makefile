@@ -35,7 +35,7 @@ CC ?= gcc
 TESTDIR = tests
 OUT = build
 
-RUST_SOURCES := Cargo.toml Cargo.lock capi/Cargo.toml capi/build.rs $(shell find src capi/src -name '*.rs')
+RUST_SOURCES := Cargo.toml Cargo.lock src/c/Cargo.toml $(shell find src -name '*.rs')
 
 # The libraries libbroadvoice.a needs (rustc --print native-static-libs):
 # the crate is no_std, so only libm and libc, as for the C library
@@ -83,7 +83,7 @@ all: lib headers $(OUT)/release/bvtool
 lib: $(OUT)/release/libbroadvoice.so
 lib-debug: $(OUT)/debug/libbroadvoice.so
 
-# cargo writes the C library (capi/) as target/{release,debug}/
+# cargo writes the C library (src/c/) as target/{release,debug}/
 # libbroadvoice_capi.{so,a}; it is copied next to the tests as
 # libbroadvoice, with the SONAME link; and bvtool
 $(OUT)/%/libbroadvoice.so: $(RUST_SOURCES)

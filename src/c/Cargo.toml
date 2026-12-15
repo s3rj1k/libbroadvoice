@@ -11,10 +11,10 @@ publish = false
 # libbroadvoice. No Rust tests: the C test suite tests it (make check).
 [lib]
 name = "broadvoice_capi"
-path = "src/lib.rs"
+path = "lib.rs"
 crate-type = ["cdylib", "staticlib"]
 test = false
 doctest = false
 
 [dependencies]
-broadvoice = { path = ".." }
+broadvoice = { path = "../.." }

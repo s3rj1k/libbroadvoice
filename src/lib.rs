@@ -13,7 +13,7 @@
 //! each codec. The rest of the crate is internal.
 //!
 //! The crate is `no_std` (it needs `alloc`, and libm), so the C library
-//! (`capi/`, which adds the panic handler and the allocator) does not carry
+//! (`src/c/`, which adds the panic handler and the allocator) does not carry
 //! Rust's standard library.
 
 #![cfg_attr(not(test), no_std)]

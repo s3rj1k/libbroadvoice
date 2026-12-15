@@ -73,14 +73,14 @@ one batch at a time with all the checks below passing after each:
   C name, which turns the C pointers and lengths into slices (`src/ffi.rs`)
   and calls the safe code. `unsafe` is left only in these wrappers, the
   slice helpers of `src/ffi.rs`, the libm calls (`src/math.rs`) and the
-  C library's allocator (`capi/`).
+  C library's allocator (`src/c/`).
 - The library prints nothing: the C library printed two warnings on stdout
   (when `a2lsp` falls back to the previous LSPs, and when the BV16 LSP
   quantizer finds no stable codevector); the fallbacks are kept.
 - The crate is `no_std` (with `alloc`): the C library does not carry
   Rust's standard library. The libm functions are called directly
   (`src/math.rs`; Rust's standard library calls the same ones), and
-  `capi/` builds the crate into the C library, adding a panic handler
+  `src/c/` builds the crate into the C library, adding a panic handler
   (`abort()`), the allocator of the Rust API (libc `malloc`) and a hidden
   stub of the unwinding personality routine the precompiled `core` names.
   The C library needs only libc and libm, as before.
