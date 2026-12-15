@@ -320,4 +320,28 @@ mod tests {
             assert_eq!(offset, c_offset, "offset of {name}");
         }
     }
+
+    // From the C library's tests/test_faults.c
+
+    /// A stream that keeps demanding a gain jump the decoder refuses gets the
+    /// gain limiter "trapped": the decoder must detect that and suspend the
+    /// limiter for a while, so the level can converge
+    #[test]
+    fn gain_limiter_trapped() {
+        use crate::bv32::bitpack::{Bv32BitStream, bitpack};
+        let mut ds = Bv32DecodeState::new();
+        let mut bs = Bv32BitStream::default();
+        let mut frame = [0u8; 20];
+        let mut amp = [0i16; 80];
+        let mut trapped = false;
+        for i in 0..200 {
+            // A few quiet frames, then the maximum gain from then on
+            let g = if i < 10 { 0 } else { 31 };
+            bs.gidx = [g, g];
+            assert_eq!(bitpack(&mut frame, &bs), 20);
+            assert_eq!(ds.decode(&mut amp, &frame), 80);
+            trapped |= ds.lctimer > 0;
+        }
+        assert!(trapped, "the gain limiter never reported a trapped state");
+    }
 }

@@ -64,4 +64,50 @@ mod tests {
         }
         assert!(lsp[lsp.len() - 1] <= LSPMAX + 1e-12);
     }
+
+    // From the C library's tests/test_faults.c
+
+    use crate::common::consts::{DLSPMIN, LPCO, LSPMAX, LSPMIN};
+
+    fn check_lsp_valid(lsp: &[f64; LPCO]) {
+        assert!(
+            lsp[0] >= LSPMIN - 1e-12,
+            "lsp[0] = {} below the minimum",
+            lsp[0]
+        );
+        assert!(
+            lsp[LPCO - 1] <= LSPMAX + 1e-12,
+            "lsp[{}] = {} above the maximum",
+            LPCO - 1,
+            lsp[LPCO - 1]
+        );
+        for i in 1..LPCO {
+            assert!(
+                lsp[i] - lsp[i - 1] >= DLSPMIN - 1e-12,
+                "lsp[{}]/lsp[{i}] spacing too small",
+                i - 1
+            );
+        }
+    }
+
+    #[test]
+    fn all_near_nyquist() {
+        let mut lsp = [0.999; LPCO];
+        stblz_lsp(&mut lsp);
+        check_lsp_valid(&lsp);
+    }
+
+    #[test]
+    fn all_near_zero() {
+        let mut lsp = [0.0; LPCO];
+        stblz_lsp(&mut lsp);
+        check_lsp_valid(&lsp);
+    }
+
+    #[test]
+    fn reversed() {
+        let mut lsp: [f64; LPCO] = core::array::from_fn(|i| 0.9 - 0.1 * i as f64);
+        stblz_lsp(&mut lsp);
+        check_lsp_valid(&lsp);
+    }
 }

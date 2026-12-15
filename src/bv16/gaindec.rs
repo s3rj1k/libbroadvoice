@@ -132,4 +132,31 @@ mod tests {
         assert_eq!(lgqm, [MINLG, 5.0]);
         assert_eq!(lgeqm[0], MINLG - LGMEAN);
     }
+
+    // From the C library's tests/test_faults.c
+
+    const MAX_LGPORDER: usize = 16;
+
+    /// Previous gains far outside the limit table must be clamped to its
+    /// edges: prevlg[0], prevlg[1], level
+    const EXTREME_PREVLG: [[f64; 3]; 2] = [[200.0, -200.0, -200.0], [-200.0, 200.0, 200.0]];
+
+    #[test]
+    fn extreme_history() {
+        for (j, &[p0, p1, level]) in EXTREME_PREVLG.iter().enumerate() {
+            for gidx in 0..16 {
+                let mut lgpm = [0.0; MAX_LGPORDER];
+                let mut prevlg = [p0, p1];
+                let mut nggalgc = 0;
+                let g = gaindec(gidx, &mut lgpm, &mut prevlg, level, &mut nggalgc);
+                assert!(
+                    g.gain.is_finite() && g.gain >= 0.0,
+                    "case {j} gidx {gidx}: gain {}",
+                    g.gain
+                );
+                assert!((prevlg[1] - p0).abs() <= 1e-12, "history not shifted");
+                assert!((prevlg[0] - g.lgq).abs() <= 1e-12, "history not updated");
+            }
+        }
+    }
 }

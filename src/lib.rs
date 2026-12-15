@@ -31,5 +31,3 @@ mod bitstream;
 mod common;
 mod ffi;
 mod math;
-#[cfg(test)]
-mod tests;

@@ -119,3 +119,88 @@ fn ev_cheb(x: f64, c: &[f64], nd2: usize) -> f64 {
     }
     c[0] - b[nd2 - 2] + x * b[nd2 - 1]
 }
+
+#[cfg(test)]
+mod tests {
+    // From the C library's tests/test_faults.c
+
+    use super::*;
+    use core::f64::consts::PI;
+
+    fn spread_lsps() -> [f64; LPCO] {
+        core::array::from_fn(|i| (i + 1) as f64 / (LPCO + 1) as f64)
+    }
+
+    fn assert_lsps_in_range(lsp: &[f64; LPCO]) {
+        for (i, &v) in lsp.iter().enumerate() {
+            assert!(v.is_finite() && (0.0..=1.0).contains(&v), "lsp[{i}] = {v}");
+        }
+    }
+
+    #[test]
+    fn non_minimum_phase_keeps_old() {
+        // A predictor with a root well outside the unit circle has no valid LSPs
+        let pc = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0];
+        let (mut lsp, mut old_lsp) = ([-1.0; LPCO], spread_lsps());
+        a2lsp(&pc, &mut lsp, &mut old_lsp);
+        assert_eq!(
+            lsp, old_lsp,
+            "a failed conversion should fall back to the previous LSPs"
+        );
+    }
+
+    #[test]
+    fn roots_on_unit_circle() {
+        // A(z) with all its roots on the unit circle, at angles pi/12, 2pi/12,
+        // 3pi/12 and 4pi/12: the sum and difference polynomials then share
+        // roots. The root search must step past a shared root rather than
+        // finding it twice or getting stuck on it.
+        let mut pc = [0.0; LPCO + 1];
+        pc[0] = 1.0;
+        let mut order = 0;
+        for k in 1..=LPCO / 2 {
+            // Multiply by 1 - 2cos(theta)z^-1 + z^-2
+            let c = -2.0 * (PI * k as f64 / 12.0).cos();
+            for i in (0..=order + 2).rev() {
+                let mut v = if i <= order { pc[i] } else { 0.0 };
+                if i >= 1 && i - 1 <= order {
+                    v += c * pc[i - 1];
+                }
+                if i >= 2 {
+                    v += pc[i - 2];
+                }
+                pc[i] = v;
+            }
+            order += 2;
+        }
+        let (mut lsp, mut old_lsp) = ([0.0; LPCO], spread_lsps());
+        a2lsp(&pc, &mut lsp, &mut old_lsp);
+        assert_lsps_in_range(&lsp);
+    }
+
+    #[test]
+    fn root_interpolation_zero_interval() {
+        // After bisecting an interval, a2lsp interpolates the root linearly
+        // from the values at both ends, dividing by their difference. If both
+        // ends are exactly zero it must not divide by zero.
+        // This predictor was found by search: its first LSP polynomial
+        // evaluates to exactly 0.0, in IEEE double arithmetic without fused
+        // multiply-add, at GRID[1] and at GRID[1] + (GRID[0] - GRID[1])/16,
+        // which are the two ends of the final bisection interval. (The C
+        // test's hexadecimal literals, as bits.)
+        let pc = [
+            f64::from_bits(0x3FF0_0000_0000_0000), // 0x1p+0
+            f64::from_bits(0xC007_CCE2_0543_35E0), // -0x1.7cce2054335ep+1
+            f64::from_bits(0x401F_E699_CBCD_2D28), // 0x1.fe699cbcd2d28p+2
+            f64::from_bits(0xC02F_C006_21FE_3022), // -0x1.fc00621fe3022p+3
+            f64::from_bits(0x4023_C094_E216_B000), // 0x1.3c094e216bp+3
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ];
+        let (mut lsp, mut old_lsp) = ([0.0; LPCO], spread_lsps());
+        a2lsp(&pc, &mut lsp, &mut old_lsp);
+        assert_lsps_in_range(&lsp);
+    }
+}

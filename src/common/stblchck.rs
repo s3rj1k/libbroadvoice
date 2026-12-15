@@ -18,3 +18,17 @@ pub fn stblchck(x: &[f64]) -> bool {
     }
     stbl
 }
+
+#[cfg(test)]
+mod tests {
+    // From the C library's tests/test_faults.c
+
+    use super::*;
+
+    #[test]
+    fn rejects_bad_vectors() {
+        assert!(!stblchck(&[-0.1, 0.2, 0.3]), "negative start");
+        assert!(!stblchck(&[0.1, 0.3, 0.2]), "out of order");
+        assert!(stblchck(&[0.1, 0.2, 0.3]));
+    }
+}

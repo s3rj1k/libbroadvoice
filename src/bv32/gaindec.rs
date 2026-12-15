@@ -111,4 +111,39 @@ mod tests {
         assert_eq!(lgqm, [MINLG, 5.0]);
         assert_eq!(lgeqm[0], MINLG - LGMEAN);
     }
+
+    // From the C library's tests/test_faults.c
+
+    const MAX_LGPORDER: usize = 16;
+
+    /// Previous gains far outside the limit table must be clamped to its
+    /// edges: prevlg[0], prevlg[1], level
+    const EXTREME_PREVLG: [[f64; 3]; 2] = [[200.0, -200.0, -200.0], [-200.0, 200.0, 200.0]];
+
+    #[test]
+    fn extreme_history() {
+        for (j, &[p0, p1, level]) in EXTREME_PREVLG.iter().enumerate() {
+            for gidx in 0..32 {
+                let mut lgpm = [0.0; MAX_LGPORDER];
+                let mut prevlg = [p0, p1];
+                let mut nclglim = 0;
+                let (gain, _) = gaindec(gidx, &mut lgpm, &mut prevlg, level, &mut nclglim, 0);
+                assert!(
+                    gain.is_finite() && gain >= 0.0,
+                    "case {j} gidx {gidx}: gain {gain}"
+                );
+            }
+        }
+        // Keep hitting the gain change limit: the counter must saturate
+        let mut lgpm = [0.0; MAX_LGPORDER];
+        let (mut nclglim, mut last) = (0, 0);
+        for _ in 0..200 {
+            let mut prevlg = [-30.0, -30.0];
+            gaindec(31, &mut lgpm, &mut prevlg, -30.0, &mut nclglim, 0);
+            assert!(nclglim >= last, "limit counter went backwards");
+            last = nclglim;
+        }
+        assert!(nclglim > 0, "the gain change limit was never hit");
+        assert!(nclglim <= 50, "the limit counter did not saturate");
+    }
 }

@@ -39,8 +39,8 @@ output:
   each with an `f64` suffix), and every table's bytes in the library are
   the same as before.
 - The C test suite was first kept as it was. Its tests of the library
-  were then ported to Rust (`src/tests/`, one module per C test file, and
-  `tests/codec.rs`), and `bvtool` too (`src/bin/bvtool/`, with the same
+  were then ported to Rust (into the unit tests of the modules they test,
+  and `tests/codec.rs`), and `bvtool` too (`src/bin/bvtool/`, with the same
   options, messages and output): what is left in C tests the C API
   (`tests/abi_test.c`). The manual test programs
   (`broadvoice_tests`, `bv16_tests`, `bv32_tests`) went with the C build;
@@ -226,8 +226,8 @@ need no `unsafe` from Rust.
 
 - `make test` (and `make test-debug`): the Rust tests.
   - The unit tests of the internal modules (including the state layouts
-    against the C header), and the C library's Criterion tests of them,
-    ported (`src/tests/`): the bit packer, the filters, the LSP
+    against the C header), including the C library's Criterion tests of
+    them, each in the module it tests: the bit packer, the filters, the LSP
     quantizers, and the guards against ill-conditioned input, corrupted
     state and hostile bitstreams.
   - The codecs through the Rust API (`tests/codec.rs`): round trip

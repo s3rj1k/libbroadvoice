@@ -181,3 +181,75 @@ fn vqwmse(xq: &mut [f64], x: &[f64], w: &[f64], cb: &[f64], vdim: usize) -> i16 
     xq[..vdim].copy_from_slice(&cb[j..j + vdim]);
     idx
 }
+
+#[cfg(test)]
+mod tests {
+    // From the C library's tests/test_lspquan.c and tests/test_faults.c
+
+    use super::*;
+    use crate::common::consts::LPCO;
+
+    const IDX_SENTINEL: i16 = -12345;
+
+    /// One adjacent pair of LSPs (`Some(k)`: lsp[k] == lsp[k + 1]), or all of
+    /// them (`None`), made coincident, which makes some of the weights infinite
+    fn coincident_lsps(dup: Option<usize>) {
+        // Codebook sizes from the bit allocation in bitpack.rs
+        let sizes: &[i16] = SIZES32;
+        // A normal, evenly spread LSP vector...
+        let mut lsp: [f64; LPCO] = core::array::from_fn(|i| (i + 1) as f64 / (LPCO + 1) as f64);
+        // ...with one adjacent pair (or everything) made coincident
+        match dup {
+            None => lsp = [0.5; LPCO],
+            Some(k) => lsp[k + 1] = lsp[k],
+        }
+        let mut lsppm = [0.0; LPCO * LSPPORDER];
+        let mut lspq = [0.0; LPCO];
+        // A sentinel exposes an index that was never written
+        let mut lspidx = [IDX_SENTINEL; 3];
+        lspquan(&mut lspq, &mut lspidx, &lsp, &mut lsppm);
+        for (i, &size) in sizes.iter().enumerate() {
+            assert_ne!(
+                lspidx[i], IDX_SENTINEL,
+                "{dup:?}: stage {i} chose no codevector"
+            );
+            assert!(
+                (0..size).contains(&lspidx[i]),
+                "{dup:?}: stage {i} index {} outside [0, {size})",
+                lspidx[i]
+            );
+        }
+        for (i, q) in lspq.iter().enumerate() {
+            assert!(q.is_finite(), "{dup:?}: quantized lsp[{i}] is not finite");
+        }
+    }
+
+    #[test]
+    fn coincident_lsps_give_valid_indices() {
+        for dup in (0..LPCO - 1).map(Some).chain([None]) {
+            coincident_lsps(dup);
+        }
+    }
+
+    /// A corrupted predictor state leaves no stable codevector to choose: the
+    /// quantizer must fall back to a fixed index instead of failing
+    #[test]
+    fn no_stable_codevector() {
+        // Ordered LSPs (so the weights stay finite), with a wildly wrong
+        // predictor memory: every candidate the quantizer can build is unstable
+        let lsp: [f64; LPCO] = core::array::from_fn(|i| 0.05 + 0.1 * i as f64);
+        let mut lsppm = [-100.0; LPCO * LSPPORDER];
+        let mut lspq = [0.0; LPCO];
+        let mut lspidx = [-1i16; 3];
+        lspquan(&mut lspq, &mut lspidx, &lsp, &mut lsppm);
+        for (i, &idx) in lspidx[..SIZES32.len()].iter().enumerate() {
+            assert!(idx >= 0, "lspidx[{i}] = {idx}");
+        }
+        for (i, q) in lspq.iter().enumerate() {
+            assert!(q.is_finite(), "lspq[{i}] not finite");
+        }
+    }
+
+    /// The stages' index ranges
+    const SIZES32: &[i16] = &[128, 32, 32];
+}

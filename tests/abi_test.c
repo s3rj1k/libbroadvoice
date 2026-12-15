@@ -22,9 +22,9 @@
 /*! \file */
 
 /*
- * The library's behaviour is tested in Rust (src/tests/, tests/ in Rust). This
- * program checks what only a C program can: that the installed headers and
- * the library, shared or static, work together. For each codec it calls
+ * The library's behaviour is tested in Rust (its unit tests and the Rust
+ * files in tests/). This program checks what only a C program can: that the
+ * installed headers and the library, shared or static, work together. For each codec it calls
  * every public function; checks that the three ways of getting a state
  * (init on the caller's storage, init(NULL), new) code alike, one frame
  * per call or many; that allocation failure gives NULL; and, given the
