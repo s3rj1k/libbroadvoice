@@ -23,6 +23,10 @@ extern crate alloc;
 pub mod bv16;
 pub mod bv32;
 
+/// The C headers, generated from the Rust declarations (for `gen_headers`)
+#[doc(hidden)]
+pub mod cheader;
+
 mod bitpack16;
 mod bitpack32;
 mod bitstream;

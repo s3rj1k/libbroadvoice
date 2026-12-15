@@ -12,7 +12,8 @@ with a clean, usable interface, on a range of platforms.
 This library is that C library ported to Rust. It builds into a
 `libbroadvoice.so`/`.a` with the same C ABI (the same exported functions,
 tables and struct layouts, the same SONAME `libbroadvoice.so.0`), the same
-headers (`include/`) and `broadvoice.pc`, and its output is
+C headers (generated from the Rust code, equal to the hand-written ones in
+`include/`) and `broadvoice.pc`, and its output is
 byte-identical to the C library's; the C library's test suite (`tests/`)
 runs against it. Rust programs can use it through a safe Rust API.
 
@@ -88,7 +89,9 @@ make            # build/release/libbroadvoice.{so,a}, build/include/
 make check      # the C test suite against the release build
 make check-debug  # ...against the debug build (overflow checks on)
 make compare    # output must be byte-identical to the C library's
-make abi        # the .so must export exactly the C library's symbols
+make abi        # the .so must export exactly the C library's symbols,
+                # and make header-check
+make header-check  # the generated C headers must equal include/
 make test       # the Rust tests
 make install    # as the C library's (DESTDIR, prefix, libdir, ...)
 make fetch-test-data  # the Broadcom reference vectors (into test-data/)
@@ -126,6 +129,55 @@ Building them as CI does (trixie on amd64 here):
 docker buildx build --platform linux/amd64 \
     -f .github/docker/debian/trixie/amd64/Dockerfile --output type=local,dest=OUT .
 ```
+
+## C headers
+
+All the installed C headers are generated from the Rust code by
+`gen_headers` (`src/bin/gen_headers.rs`, `src/cheader/`), which `make
+headers` runs into `build/include/`:
+
+| Header                            | Contents                                         |
+|-----------------------------------|--------------------------------------------------|
+| `broadvoice.h`                    | what C programs include: system headers and the two below; per-architecture defines |
+| `broadvoice/broadvoice.h`         | the public API, with the state structs opaque    |
+| `broadvoice/private/broadvoice.h` | the state structs and their macros (`BROADVOICE_EXPOSE_INTERNAL_STRUCTURES`) |
+| `broadvoice/bounds.h`             | the bounds and nullability annotation macros     |
+| `broadvoice/version.h`            | the build date and time (`SOURCE_DATE_EPOCH`)    |
+
+The types come from the Rust compiler, so the headers cannot drift from
+the library:
+
+- A prototype's types are those of the `extern "C"` wrapper it declares:
+  the wrapper is cast to a function pointer type with inferred types
+  (`c_encode as unsafe extern "C" fn(_, _, _, _) -> _`), and a trait maps
+  each Rust type to C (`i16` to `int16_t`, `*const i16` to
+  `const int16_t *`, `*mut Bv16EncodeState` to `bv16_encode_state_t *`).
+- A struct's members are those of the `#[repr(C)]` state type: each
+  member's C type and array length from the Rust field's type (read
+  through an accessor), its offset from `offset_of!`.
+
+What Rust does not express is written next to each declaration in
+`src/cheader/decls.rs`: parameter names, the `BV_COUNTED_BY`,
+`BV_NULLABLE` and `BV_OWNED` annotations, doc comments, array lengths as
+the C macros, the macros' C expressions and comments. The fixed text (the
+files' comment blocks, the `BV_DECLARE` macros, `bounds.h`) is in
+`src/cheader/text.rs`.
+
+`include/` keeps the hand-written headers, as the C library had them
+(only their whitespace was made regular when the generator was written).
+`make header-check` (part of `make abi`) requires:
+
+- the generated headers to be byte-identical to them (`broadvoice.h.in`
+  and `version.h.in` filled in as the C library's configure did);
+- the C compiler to see the generated structs and macros as Rust has them:
+  `gen_headers check` writes `_Static_assert`s of each struct's size, each
+  member's offset and length, and each macro's value;
+- every declared function to be exported by the library.
+
+So a change to a wrapper's signature, a state field, a constant or an
+annotation fails the build until the hand-written header says the same.
+The declarations of internal functions the C tests use
+(`tests/internal/`) are still hand-written.
 
 ## Rust API
 
@@ -169,7 +221,7 @@ need no `unsafe` from Rust.
 - `make abi`: `exports.txt` lists the 122 symbols the C library's
   `libbroadvoice.so` exports (72 functions, 50 read-only tables); the Rust
   library must export exactly these, of the same kind, with the SONAME
-  `libbroadvoice.so.0`.
+  `libbroadvoice.so.0`; and `make header-check` (see C headers).
 
 Rust does not contract floating-point operations or reorder them, and the
 code keeps the C order of every operation, the C value of pi and the C

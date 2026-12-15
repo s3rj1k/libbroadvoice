@@ -22,11 +22,12 @@ export CARGO_NET_OFFLINE = true
 override_dh_auto_build:
 	$(MAKE) all
 
-# The C test suite (with Criterion) and the Rust tests against the build,
+# The C test suite (with Criterion), the Rust tests and the generated
+# headers against the hand-written ones (make header-check),
 # unless tests are disabled with DEB_BUILD_OPTIONS/DEB_BUILD_PROFILES=nocheck.
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS) $(DEB_BUILD_PROFILES)))
-	$(MAKE) check test
+	$(MAKE) check test header-check
 endif
 
 override_dh_auto_install:

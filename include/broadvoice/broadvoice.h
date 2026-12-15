@@ -1,7 +1,7 @@
 /*
  * broadvoice - a library for the BroadVoice 16 and 32 codecs
  *
- * broadvoice.h - 
+ * broadvoice.h -
  *
  * Adapted by Steve Underwood <steveu@coppice.org> from code which is
  * Copyright 2000-2009 Broadcom Corporation
@@ -79,7 +79,7 @@ BV_DECLARE(int) bv16_encode_release(bv16_encode_state_t *s);
 
 BV_DECLARE(int) bv16_encode_free(bv16_encode_state_t *BV_OWNED s);
 
-    
+
 /*! Initialise the state in s, which the caller provides and keeps owning.
     With s == NULL the state is allocated instead, except in a library built
     with Safe C, where bv16_decode_new() must be used for that. */

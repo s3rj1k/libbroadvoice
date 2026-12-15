@@ -14,7 +14,10 @@
 #   make compare    require output byte-identical to the C library's
 #                   (tools/reference.sha256)
 #   make abi        require the shared library to export exactly the C
-#                   library's symbols (exports.txt)
+#                   library's symbols (exports.txt), and make header-check
+#   make header-check  require the C headers generated from the Rust code
+#                   to equal the hand-written ones (include/), and their
+#                   structs and macros to have the Rust layout and values
 #   make install    install the library, headers and pkg-config file as
 #                   the C library's "make install" does (DESTDIR, prefix)
 #   make fetch-test-data  download the Broadcom reference vectors
@@ -34,15 +37,17 @@ RUST_SOURCES := Cargo.toml Cargo.lock capi/Cargo.toml capi/build.rs $(shell find
 # the crate is no_std, so only libm and libc, as for the C library
 RUST_STATIC_LIBS = -lm -lc
 
-# The C tests see the headers as installed (build/include/ for the
-# generated ones, include/ for the rest) and the declarations of the
-# library's internal functions (tests/internal/), for their tests.
-TEST_CFLAGS = -O2 -g -std=gnu99 -I$(OUT)/include -Iinclude \
+# The C tests see the headers as installed (the generated ones, in
+# build/include/) and the declarations of the library's internal functions
+# (tests/internal/), for their tests.
+TEST_CFLAGS = -O2 -g -std=gnu99 -I$(OUT)/include \
               -I$(TESTDIR)/internal -I$(TESTDIR) \
               -fno-finite-math-only $(shell pkg-config --cflags criterion)
 CRITERION_LIBS = $(shell pkg-config --libs criterion)
 TEST_DATA_DIR ?= $(abspath test-data/broadcom/floating)
-GENERATED_HEADERS = $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h
+HEADERS = broadvoice.h broadvoice/broadvoice.h broadvoice/private/broadvoice.h \
+          broadvoice/bounds.h broadvoice/version.h
+GENERATED_HEADERS = $(addprefix $(OUT)/include/,$(HEADERS))
 
 # The version, and the shared library's file name: libtool's for the C
 # library's -version-info 0:1:0
@@ -56,16 +61,19 @@ libdir ?= $(exec_prefix)/lib
 includedir ?= $(prefix)/include
 INSTALL ?= install
 
-# The headers installed as they are (version.h is generated)
-STATIC_HEADERS = broadvoice/bounds.h broadvoice/broadvoice.h broadvoice/private/broadvoice.h
-
-# The target: 32-bit ARM gets
-# BROADVOICE_USE_FIXED_POINT and BROADVOICE_MISALIGNED_ACCESS_FAILS in
-# broadvoice.h, as the C library's configure did (nothing uses them)
+# The target, for broadvoice.h: 32-bit ARM gets BROADVOICE_USE_FIXED_POINT
+# and BROADVOICE_MISALIGNED_ACCESS_FAILS, as the C library's configure did
+# (nothing uses them)
 HOST ?= $(shell $(CC) -dumpmachine)
 ARM32 = $(filter arm-% armv% armbe-% armeb-% armle-%,$(HOST))
 HASH := \#
 host_define = $(if $(ARM32),$(HASH)define $(1) 1,$(HASH)undef $(1))
+
+# The build date and time for broadvoice/version.h (UTC), from
+# SOURCE_DATE_EPOCH when set
+WHEN := $(if $(SOURCE_DATE_EPOCH),@$(SOURCE_DATE_EPOCH),now)
+BUILD_DATE := $(shell date -u -d "$(WHEN)" +%Y%m%d)
+BUILD_TIME := $(shell date -u -d "$(WHEN)" +%H%M%S)
 
 TEST_SOURCES = $(TESTDIR)/test_broadvoice.c $(TESTDIR)/test_bitstream.c \
                $(TESTDIR)/test_faults.c $(TESTDIR)/test_filters.c \
@@ -97,22 +105,33 @@ $(OUT)/%/libbroadvoice.so: $(RUST_SOURCES)
 $(OUT)/%/libbroadvoice.a: $(OUT)/%/libbroadvoice.so ;
 
 # --------------------------------------------------------------------------
-# Headers: include/*.in as the C library's configure filled them in
+# Headers: generated from the Rust code (src/cheader/) by gen_headers
 # --------------------------------------------------------------------------
 
-$(OUT)/include/broadvoice.h: include/broadvoice.h.in
-	@mkdir -p $(@D)
-	sed -e 's/@BROADVOICE_USE_FIXED_POINT@/$(call host_define,BROADVOICE_USE_FIXED_POINT)/' \
-	    -e 's/@BROADVOICE_MISALIGNED_ACCESS_FAILS@/$(call host_define,BROADVOICE_MISALIGNED_ACCESS_FAILS)/' \
-	    -e 's/@BROADVOICE_USE_EXPORT_CAPABILITY@/#define BROADVOICE_USE_EXPORT_CAPABILITY 1/' \
-	    -e 's/@INSERT_INTTYPES_HEADER@/#include <inttypes.h>/' \
-	    -e 's/@INSERT_MATH_HEADER@/#include <math.h>/' $< > $@
+GEN = target/release/gen_headers
 
-$(OUT)/include/broadvoice/version.h: include/broadvoice/version.h.in
+$(GEN): $(RUST_SOURCES)
+	$(CARGO) build --locked --release --bin gen_headers
+
+$(OUT)/include/broadvoice.h: $(GEN)
 	@mkdir -p $(@D)
-	when=$${SOURCE_DATE_EPOCH:+@$$SOURCE_DATE_EPOCH}; \
-	sed -e "s/\$$BROADVOICE_RELEASE_DATE/$$(date -u -d "$${when:-now}" +%Y%m%d)/" \
-	    -e "s/\$$BROADVOICE_RELEASE_TIME/$$(date -u -d "$${when:-now}" +%H%M%S)/" $< > $@
+	$(GEN) umbrella $(HOST) > $@
+
+$(OUT)/include/broadvoice/broadvoice.h: $(GEN)
+	@mkdir -p $(@D)
+	$(GEN) public > $@
+
+$(OUT)/include/broadvoice/private/broadvoice.h: $(GEN)
+	@mkdir -p $(@D)
+	$(GEN) private > $@
+
+$(OUT)/include/broadvoice/bounds.h: $(GEN)
+	@mkdir -p $(@D)
+	$(GEN) bounds > $@
+
+$(OUT)/include/broadvoice/version.h: $(GEN)
+	@mkdir -p $(@D)
+	$(GEN) version $(BUILD_DATE) $(BUILD_TIME) > $@
 
 headers: $(GENERATED_HEADERS)
 
@@ -137,10 +156,8 @@ install: $(OUT)/release/libbroadvoice.so $(GENERATED_HEADERS)
 	ln -sf $(SHLIB) $(DESTDIR)$(libdir)/libbroadvoice.so
 	$(INSTALL) -m 644 $(OUT)/release/libbroadvoice.a $(DESTDIR)$(libdir)/
 	$(INSTALL) -m 644 $(OUT)/broadvoice.pc $(DESTDIR)$(libdir)/pkgconfig/
-	$(INSTALL) -m 644 $(OUT)/include/broadvoice.h $(DESTDIR)$(includedir)/
-	$(INSTALL) -m 644 $(OUT)/include/broadvoice/version.h $(DESTDIR)$(includedir)/broadvoice/
-	for h in $(STATIC_HEADERS); do \
-		$(INSTALL) -m 644 include/$$h $(DESTDIR)$(includedir)/$$h || exit 1; \
+	for h in $(HEADERS); do \
+		$(INSTALL) -m 644 $(OUT)/include/$$h $(DESTDIR)$(includedir)/$$h || exit 1; \
 	done
 
 # --------------------------------------------------------------------------
@@ -181,7 +198,7 @@ compare: $(OUT)/release/bvtool
 
 # The shared library exports exactly the C library's symbols, with the same
 # kind (T code, R read-only data), and has its SONAME
-abi: $(OUT)/release/libbroadvoice.so
+abi: $(OUT)/release/libbroadvoice.so header-check
 	@grep -v '^#' exports.txt > $(OUT)/abi.expected
 	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '{print $$2, $$3}' | sort -k2 > $(OUT)/abi.rust
 	@if ! cmp -s $(OUT)/abi.expected $(OUT)/abi.rust; then \
@@ -190,6 +207,39 @@ abi: $(OUT)/release/libbroadvoice.so
 	@readelf -d $(OUT)/release/libbroadvoice.so | grep -q 'SONAME.*\[libbroadvoice\.so\.0\]' || \
 		{ echo "abi: the SONAME is not libbroadvoice.so.0"; exit 1; }
 	@echo "abi: the exports match the C library ($$(wc -l < $(OUT)/abi.rust) symbols), SONAME libbroadvoice.so.0"
+
+# The generated headers against the hand-written ones (include/): the same
+# bytes (the .in templates filled in as the C library's configure did, with
+# the generated version.h's date and time), and
+# the C compiler's view of them against the Rust library: the structs' sizes
+# and offsets, the arrays' lengths and the macros' values
+# (gen_headers check), and the public functions, which it must export
+header-check: $(GENERATED_HEADERS) $(OUT)/release/libbroadvoice.so
+	@mkdir -p $(OUT)/hcheck/broadvoice
+	@sed -e 's/@BROADVOICE_USE_FIXED_POINT@/$(call host_define,BROADVOICE_USE_FIXED_POINT)/' \
+	    -e 's/@BROADVOICE_MISALIGNED_ACCESS_FAILS@/$(call host_define,BROADVOICE_MISALIGNED_ACCESS_FAILS)/' \
+	    -e 's/@BROADVOICE_USE_EXPORT_CAPABILITY@/#define BROADVOICE_USE_EXPORT_CAPABILITY 1/' \
+	    -e 's/@INSERT_INTTYPES_HEADER@/#include <inttypes.h>/' \
+	    -e 's/@INSERT_MATH_HEADER@/#include <math.h>/' include/broadvoice.h.in > $(OUT)/hcheck/broadvoice.h
+	@v=$(OUT)/include/broadvoice/version.h; \
+	date=$$(sed -n 's/^#define BROADVOICE_RELEASE_DATE *//p' $$v); \
+	time=$$(sed -n 's/^#define BROADVOICE_RELEASE_TIME *//p' $$v); \
+	sed -e "s/[$$]BROADVOICE_RELEASE_DATE/$$date/" -e "s/[$$]BROADVOICE_RELEASE_TIME/$$time/" \
+	    include/broadvoice/version.h.in > $(OUT)/hcheck/broadvoice/version.h
+	@for h in $(HEADERS); do \
+		ref=include/$$h; [ -f $(OUT)/hcheck/$$h ] && ref=$(OUT)/hcheck/$$h; \
+		if ! cmp -s $$ref $(OUT)/include/$$h; then \
+			echo "header-check: $$h differs from the hand-written header (< hand-written, > generated):"; \
+			diff $$ref $(OUT)/include/$$h; exit 1; \
+		fi; \
+	done
+	@$(GEN) check > $(OUT)/hcheck/check.c
+	$(CC) -std=c11 -Wall -Werror -fsyntax-only -I$(OUT)/include $(OUT)/hcheck/check.c
+	@$(GEN) functions | sort > $(OUT)/hcheck/functions
+	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '$$2 == "T" {print $$3}' | sort > $(OUT)/hcheck/exported
+	@missing=$$(comm -23 $(OUT)/hcheck/functions $(OUT)/hcheck/exported); \
+	if [ -n "$$missing" ]; then echo "header-check: declared but not exported: $$missing"; exit 1; fi
+	@echo "header-check: the generated headers equal the hand-written ones, with the Rust layouts ($$(wc -l < $(OUT)/hcheck/functions) functions)"
 
 # The Broadcom reference vectors used by the tests: not part of the source
 # tree, downloaded into test-data/
@@ -212,5 +262,5 @@ clean:
 
 # check-release and check-debug come from the check-% pattern rule, which
 # make does not apply to .PHONY targets.
-.PHONY: all lib lib-debug headers install test check compare abi fetch-test-data clean
+.PHONY: all lib lib-debug headers install test check compare abi header-check fetch-test-data clean
 .SECONDARY:
