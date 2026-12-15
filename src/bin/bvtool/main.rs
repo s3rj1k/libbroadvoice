@@ -4,7 +4,7 @@
 //! Ported from the C library's tests/bvtool.c, with the same options,
 //! messages, exit status and output, on the Rust API (`broadvoice::bv16`,
 //! `broadvoice::bv32`). `make compare` checks its output against the C
-//! library's, and tests/bvtool_tests.sh checks it as a command.
+//! library's, and tests/bvtool_cli.rs checks it as a command.
 
 mod g192;
 mod getopt;

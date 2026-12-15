@@ -7,14 +7,15 @@
 #
 #   make            build the release libraries, headers and bvtool (build/)
 #   make test       run the Rust tests (the library's internals, the Rust
-#                   API, the reference vectors through it, bvtool)
+#                   API, the reference vectors through it, bvtool, and the
+#                   output against the C library's: tests/compare.rs)
 #   make test-debug ...in the debug build (overflow checks and debug
 #                   assertions on)
-#   make check      run the C API tests (tests/abi_*.c, against the shared
-#                   and the static library) and bvtool's (bvtool_tests.sh)
+#   make check      run the C API tests (tests/abi_test.c, against the
+#                   shared and the static library)
 #   make check-debug  ...against the debug build
 #   make compare    require output byte-identical to the C library's
-#                   (tools/reference.sha256)
+#                   (tools/reference.sha256; part of make test)
 #   make abi        require the shared library to export exactly the C
 #                   library's public functions (exports.txt), and make
 #                   header-check
@@ -164,10 +165,9 @@ $(OUT)/%/abi_test: $(OUT)/%/libbroadvoice.so $(TESTDIR)/abi_test.c $(GENERATED_H
 $(OUT)/%/abi_test_static: $(OUT)/%/libbroadvoice.a $(TESTDIR)/abi_test.c $(GENERATED_HEADERS)
 	$(CC) $(TEST_CFLAGS) $(TESTDIR)/abi_test.c $(@D)/libbroadvoice.a $(RUST_STATIC_LIBS) -o $@
 
-check-%: $(OUT)/%/abi_test $(OUT)/%/abi_test_static $(OUT)/%/bvtool
+check-%: $(OUT)/%/abi_test $(OUT)/%/abi_test_static
 	TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/abi_test
 	TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/abi_test_static
-	BVTOOL=$(OUT)/$*/bvtool TEST_DATA_DIR=$(TEST_DATA_DIR) sh $(TESTDIR)/bvtool_tests.sh
 
 check: check-release
 
@@ -181,9 +181,9 @@ test: test-release
 # --------------------------------------------------------------------------
 
 # tools/reference.sha256 holds the hashes of the C library's output for
-# every case of tools/compare.sh (the same on amd64 and arm64)
-compare: $(OUT)/release/bvtool
-	sh tools/compare.sh check $(OUT)/release/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
+# every case of tests/compare.rs (the same on amd64 and arm64)
+compare:
+	TEST_DATA_DIR=$(TEST_DATA_DIR) $(CARGO) test --locked --release --test compare -- --nocapture
 
 # The shared library exports exactly the C library's public functions
 # (exports.txt), and has its SONAME

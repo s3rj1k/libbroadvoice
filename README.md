@@ -115,7 +115,7 @@ make            # build/release/libbroadvoice.{so,a}, build/include/,
                 # build/release/bvtool
 make test       # the Rust tests
 make test-debug # ...in the debug build (overflow checks on)
-make check      # the C API tests and bvtool's, against the release build
+make check      # the C API tests, against the release build
 make check-debug  # ...against the debug build
 make compare    # output must be byte-identical to the C library's
 make abi        # the .so must export exactly the C library's symbols,
@@ -239,6 +239,11 @@ need no `unsafe` from Rust.
     (`tests/vectors.rs`, which skips them with a note when
     `TEST_DATA_DIR` has none).
   - `bvtool`'s G.192 reader and writer and option parsing.
+  - `tests/bvtool_cli.rs` (330 checks through `bvtool`, which were a shell
+    script): frames per call, packed and G.192 streams, frame loss on
+    encode and on decode agreeing, `bvtool compare`, the reference
+    vectors.
+  - `tests/compare.rs`, which `make compare` runs alone (see below).
 - `make check` (and `make check-debug`): C programs, against the library.
   - `tests/abi_test.c`, linked with the shared library and with the static
     one: through the installed headers, every public function of both
@@ -246,16 +251,15 @@ need no `unsafe` from Rust.
     storage, `init(NULL)`, `new`) coding alike, a frame per call or many;
     allocation failure giving `NULL`; the Broadcom reference vectors coded
     bit-exactly through the C entry points.
-  - `tests/bvtool_tests.sh` (330 checks through `bvtool`): frames per
-    call, packed and G.192 streams, frame loss on encode and on decode
-    agreeing, `bvtool compare`.
 - `make compare`: `tools/reference.sha256` holds the SHA-256 of every
-  output of `tools/compare.sh` (482 cases: signals, bitstreams and decoded
+  output of `tests/compare.rs` (482 cases: signals, bitstreams and decoded
   audio for each codec setting, with and without frame loss, and the
   reference vectors), recorded with the C library's `bvtool` on amd64 and
-  arm64, against the Rust `bvtool`. Its `--state` cases repeat the default
-  one: the Rust API has one kind of state (`make check` compares the C
-  API's three).
+  arm64 (by the shell script this test was), against the Rust `bvtool`;
+  the test hashes with its own SHA-256. Its `--state` cases repeat the
+  default one: the Rust API has one kind of state (`make check` compares
+  the C API's three). `BROADVOICE_COMPARE_RECORD=FILE` writes the hashes
+  to FILE instead, for a deliberate change of the output.
 - `make abi`: `exports.txt` lists the 22 public functions; the library
   must export exactly these, with the SONAME `libbroadvoice.so.0`; and
   `make header-check` (see C headers).
