@@ -10,18 +10,30 @@
 
 export DH_VERBOSE=1
 
-%:
-	dh $@
+# The library is built from the Rust crate (rust/, see rust/README.md),
+# with the C library's ABI, headers and pkg-config file. The crate has no
+# dependencies: cargo works offline, with its files in the build tree.
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+export CARGO_NET_OFFLINE = true
 
-# Build the Criterion test suite (run by dh_auto_test via "make check")
+%:
+	dh $@ --sourcedirectory=rust
+
+override_dh_auto_build:
+	$(MAKE) -C rust all
+
+# The C test suite (with Criterion) and the Rust tests against the build,
 # unless tests are disabled with DEB_BUILD_OPTIONS/DEB_BUILD_PROFILES=nocheck.
+override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS) $(DEB_BUILD_PROFILES)))
-TESTS_FLAG = --enable-tests
+	$(MAKE) -C rust check test
 endif
 
-override_dh_auto_configure:
-	./autogen.sh
-	./configure --prefix=/usr --disable-doc --enable-static --enable-shared $(TESTS_FLAG)
+override_dh_auto_install:
+	$(MAKE) -C rust install DESTDIR=$(CURDIR)/debian/tmp prefix=/usr
+
+override_dh_auto_clean:
+	rm -rf rust/build rust/target debian/cargo-home
 
 # setting mangled package version
 #override_dh_gencontrol:

@@ -15,6 +15,8 @@
 #                   (tools/reference.sha256)
 #   make abi        require the shared library to export exactly the C
 #                   library's symbols (exports.txt)
+#   make install    install the library, headers and pkg-config file as
+#                   the C library's "make install" does (DESTDIR, prefix)
 #   make fetch-test-data  download the Broadcom reference vectors
 #
 # Needs cargo (Rust 1.82 or later), a C compiler and Criterion; the image
@@ -42,6 +44,30 @@ TEST_CFLAGS = -O2 -g -std=gnu99 -I$(OUT)/include -I$(SRCDIR)/src \
 CRITERION_LIBS = $(shell pkg-config --libs criterion)
 TEST_DATA_DIR ?= $(abspath $(SRCDIR))/test-data/broadcom/floating
 GENERATED_HEADERS = $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h
+
+# The version, and the shared library's file name: libtool's for the C
+# library's -version-info 0:1:0 (configure.ac)
+VERSION = 0.1.0
+SHLIB = libbroadvoice.so.0.0.1
+
+# Installation directories, as configure's
+prefix ?= /usr/local
+exec_prefix ?= $(prefix)
+libdir ?= $(exec_prefix)/lib
+includedir ?= $(prefix)/include
+INSTALL ?= install
+
+# The headers installed as they are (src/Makefile.am nobase_include_HEADERS
+# without the generated version.h)
+STATIC_HEADERS = broadvoice/bounds.h broadvoice/broadvoice.h broadvoice/private/broadvoice.h
+
+# The target, for what configure decides from it: 32-bit ARM gets
+# BROADVOICE_USE_FIXED_POINT and BROADVOICE_MISALIGNED_ACCESS_FAILS in
+# broadvoice.h (config/ax_*.m4; nothing uses them)
+HOST ?= $(shell $(CC) -dumpmachine)
+ARM32 = $(filter arm-% armv% armbe-% armeb-% armle-%,$(HOST))
+HASH := \#
+host_define = $(if $(ARM32),$(HASH)define $(1) 1,$(HASH)undef $(1))
 
 TEST_SOURCES = $(TESTDIR)/test_broadvoice.c $(TESTDIR)/test_bitstream.c \
                $(TESTDIR)/test_faults.c $(TESTDIR)/test_filters.c \
@@ -71,13 +97,13 @@ $(OUT)/%/libbroadvoice.so: $(RUST_SOURCES)
 $(OUT)/%/libbroadvoice.a: $(OUT)/%/libbroadvoice.so ;
 
 # --------------------------------------------------------------------------
-# Headers: ../src/broadvoice.h.in as configure fills it in on 64-bit Linux
+# Headers: ../src/broadvoice.h.in as configure fills it in on Linux
 # --------------------------------------------------------------------------
 
 $(OUT)/include/broadvoice.h: $(SRCDIR)/src/broadvoice.h.in
 	@mkdir -p $(@D)
-	sed -e 's/@BROADVOICE_USE_FIXED_POINT@/#undef BROADVOICE_USE_FIXED_POINT/' \
-	    -e 's/@BROADVOICE_MISALIGNED_ACCESS_FAILS@/#undef BROADVOICE_MISALIGNED_ACCESS_FAILS/' \
+	sed -e 's/@BROADVOICE_USE_FIXED_POINT@/$(call host_define,BROADVOICE_USE_FIXED_POINT)/' \
+	    -e 's/@BROADVOICE_MISALIGNED_ACCESS_FAILS@/$(call host_define,BROADVOICE_MISALIGNED_ACCESS_FAILS)/' \
 	    -e 's/@BROADVOICE_USE_EXPORT_CAPABILITY@/#define BROADVOICE_USE_EXPORT_CAPABILITY 1/' \
 	    -e 's/@INSERT_INTTYPES_HEADER@/#include <inttypes.h>/' \
 	    -e 's/@INSERT_MATH_HEADER@/#include <math.h>/' $< > $@
@@ -89,6 +115,33 @@ $(OUT)/include/broadvoice/version.h: $(SRCDIR)/src/broadvoice/version.h.in
 	    -e "s/\$$BROADVOICE_RELEASE_TIME/$$(date -u -d "$${when:-now}" +%H%M%S)/" $< > $@
 
 headers: $(GENERATED_HEADERS)
+
+# --------------------------------------------------------------------------
+# Installation: the files the C library's "make install" installs, with
+# the static library
+# --------------------------------------------------------------------------
+
+# broadvoice.pc as configure writes it: a directory left at its default is
+# written relative to $${prefix} or $${exec_prefix}
+pc_dir = $(if $(filter $(2),$(1)),$(3),$(1))
+
+install: $(OUT)/release/libbroadvoice.so $(GENERATED_HEADERS)
+	sed -e 's|@prefix@|$(prefix)|' \
+	    -e 's|@exec_prefix@|$(call pc_dir,$(exec_prefix),$(prefix),$${prefix})|' \
+	    -e 's|@libdir@|$(call pc_dir,$(libdir),$(exec_prefix)/lib,$${exec_prefix}/lib)|' \
+	    -e 's|@includedir@|$(call pc_dir,$(includedir),$(prefix)/include,$${prefix}/include)|' \
+	    -e 's|@VERSION@|$(VERSION)|' $(SRCDIR)/broadvoice.pc.in > $(OUT)/broadvoice.pc
+	$(INSTALL) -d $(DESTDIR)$(libdir)/pkgconfig $(DESTDIR)$(includedir)/broadvoice/private
+	$(INSTALL) -m 644 $(OUT)/release/libbroadvoice.so $(DESTDIR)$(libdir)/$(SHLIB)
+	ln -sf $(SHLIB) $(DESTDIR)$(libdir)/libbroadvoice.so.0
+	ln -sf $(SHLIB) $(DESTDIR)$(libdir)/libbroadvoice.so
+	$(INSTALL) -m 644 $(OUT)/release/libbroadvoice.a $(DESTDIR)$(libdir)/
+	$(INSTALL) -m 644 $(OUT)/broadvoice.pc $(DESTDIR)$(libdir)/pkgconfig/
+	$(INSTALL) -m 644 $(OUT)/include/broadvoice.h $(DESTDIR)$(includedir)/
+	$(INSTALL) -m 644 $(OUT)/include/broadvoice/version.h $(DESTDIR)$(includedir)/broadvoice/
+	for h in $(STATIC_HEADERS); do \
+		$(INSTALL) -m 644 $(SRCDIR)/src/$$h $(DESTDIR)$(includedir)/$$h || exit 1; \
+	done
 
 # --------------------------------------------------------------------------
 # The C test suite, unchanged, linked against a Rust build
@@ -159,5 +212,5 @@ clean:
 
 # check-release and check-debug come from the check-% pattern rule, which
 # make does not apply to .PHONY targets.
-.PHONY: all lib lib-debug headers test check compare abi fetch-test-data clean
+.PHONY: all lib lib-debug headers install test check compare abi fetch-test-data clean
 .SECONDARY:

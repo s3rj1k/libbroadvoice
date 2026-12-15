@@ -65,6 +65,7 @@ make check-debug  # ...against the debug build (overflow checks on)
 make compare    # output must be byte-identical to the C library's
 make abi        # the .so must export exactly the C library's symbols
 make test       # the Rust tests
+make install    # as the C library's (DESTDIR, prefix, libdir, ...)
 make fetch-test-data  # the Broadcom reference vectors (into ../test-data)
 ```
 
@@ -74,6 +75,31 @@ It needs cargo (Rust 1.82 or later), a C compiler and Criterion.
 ```sh
 docker build -t bv-rust -f tools/Dockerfile tools
 docker run --rm -v "$PWD/..":/src -w /src/rust bv-rust make check
+```
+
+## Packages
+
+The Debian packages (`../debian`, built by CI with the Dockerfiles in
+`../.github/docker`) are built from the crate: `debian/rules` runs
+`make`, `make check test` and `make install` here. The packages have the
+same files as with the C library: `libbroadvoice.so.0.0.1` (SONAME
+`libbroadvoice.so.0`) in `libbroadvoice1`; the headers, `broadvoice.pc`
+and the `.so` link in `libbroadvoice-dev`. `broadvoice.h` has the same
+per-architecture defines as configure's (32-bit ARM gets
+`BROADVOICE_USE_FIXED_POINT` and `BROADVOICE_MISALIGNED_ACCESS_FAILS`).
+
+- The toolchain is Debian's: `rustc`/`cargo` on trixie (1.85),
+  `rustc-web`/`cargo-web` on bookworm (its `rustc` is 1.63). The crate
+  has no dependencies, so cargo builds offline.
+- `libbroadvoice1` also depends on `libgcc-s1` (Rust's standard library
+  uses it) and needs glibc 2.34; the library is about 480 KB stripped
+  instead of 100 KB, the part of Rust's standard library it links in.
+
+Building them as CI does, from the top directory (trixie on amd64 here):
+
+```sh
+docker buildx build --platform linux/amd64 \
+    -f .github/docker/debian/trixie/amd64/Dockerfile --output type=local,dest=OUT .
 ```
 
 ## Rust API
@@ -132,4 +158,8 @@ fallbacks (old coefficients when Levinson or a2lsp fail), so it does too.
    thin C ABI layer.
 3. Done: a Rust API next to the C one (`bv16`, `bv32`), with Rust tests of
    the codecs and the reference vectors through it.
-4. Building the packages from the crate instead of the C library.
+4. Done: the packages are built from the crate instead of the C library.
+
+Left for later: removing the C library (`../src` stays the reference of
+`make compare` and its headers are installed from there), and a smaller
+library (`no_std`, calling libm directly).
