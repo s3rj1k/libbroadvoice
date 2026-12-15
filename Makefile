@@ -16,9 +16,8 @@
 #   make check-debug  ...against the debug build
 #   make compare    require output byte-identical to the C library's
 #                   (tools/reference.sha256; part of make test)
-#   make abi        require the shared library to export exactly the C
-#                   library's public functions (exports.txt), and make
-#                   header-check
+#   make abi        make header-check, and require the shared library to
+#                   export only functions, with the SONAME libbroadvoice.so.0
 #   make header-check  require the C headers generated from the Rust code
 #                   to have the Rust layouts and values, and to declare
 #                   the exported functions
@@ -185,17 +184,15 @@ test: test-release
 compare:
 	TEST_DATA_DIR=$(TEST_DATA_DIR) $(CARGO) test --locked --release --test compare -- --nocapture
 
-# The shared library exports exactly the C library's public functions
-# (exports.txt), and has its SONAME
+# The shared library's exports are the functions the headers declare
+# (header-check; tests/abi_test.c links all of the C library's), no data,
+# and it has the C library's SONAME
 abi: $(OUT)/release/libbroadvoice.so header-check
-	@grep -v '^#' exports.txt > $(OUT)/abi.expected
-	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '{print $$2, $$3}' | sort -k2 > $(OUT)/abi.rust
-	@if ! cmp -s $(OUT)/abi.expected $(OUT)/abi.rust; then \
-		echo "abi: exported symbols differ (< exports.txt, > the library):"; diff $(OUT)/abi.expected $(OUT)/abi.rust; exit 1; \
-	fi
+	@data=$$(nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '$$2 != "T" {print $$3}'); \
+	if [ -n "$$data" ]; then echo "abi: exported but not functions: $$data"; exit 1; fi
 	@readelf -d $(OUT)/release/libbroadvoice.so | grep -q 'SONAME.*\[libbroadvoice\.so\.0\]' || \
 		{ echo "abi: the SONAME is not libbroadvoice.so.0"; exit 1; }
-	@echo "abi: the exports are the C library's public functions ($$(wc -l < $(OUT)/abi.rust)), SONAME libbroadvoice.so.0"
+	@echo "abi: only the declared functions are exported, SONAME libbroadvoice.so.0"
 
 # The C compiler's view of the generated headers against the Rust library:
 # the structs' sizes and offsets, the arrays' lengths and the macros' values

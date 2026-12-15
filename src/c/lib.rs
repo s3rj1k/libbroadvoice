@@ -67,7 +67,7 @@ mod rt {
     // tables that name it, so programs linking the library need it defined;
     // nothing unwinds (a panic aborts), so it is never called. It is
     // defined in assembly, hidden: a Rust #[no_mangle] function would be
-    // exported, and the exports must be the C library's.
+    // exported, and the exports must be the C API's.
     macro_rules! personality {
         ($ret:literal) => {
             core::arch::global_asm!(

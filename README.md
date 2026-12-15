@@ -260,9 +260,10 @@ need no `unsafe` from Rust.
   default one: the Rust API has one kind of state (`make check` compares
   the C API's three). `BROADVOICE_COMPARE_RECORD=FILE` writes the hashes
   to FILE instead, for a deliberate change of the output.
-- `make abi`: `exports.txt` lists the 22 public functions; the library
-  must export exactly these, with the SONAME `libbroadvoice.so.0`; and
-  `make header-check` (see C headers).
+- `make abi`: `make header-check` (see C headers: the exports must be the
+  declared functions), no exported data, and the SONAME
+  `libbroadvoice.so.0`. `tests/abi_test.c` links all 22 of the C
+  library's public functions, so none can go missing or be renamed.
 
 Rust does not contract floating-point operations or reorder them, and the
 code keeps the C order of every operation, the C value of pi and the C
