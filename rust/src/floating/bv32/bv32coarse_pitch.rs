@@ -1,400 +1,324 @@
-extern "C" {
-    fn abs(__x: ::core::ffi::c_int) -> ::core::ffi::c_int;
-    fn Fcopy(y: *mut Float, x: *mut Float, size: ::core::ffi::c_int);
-    static bv32_adf: [Float; 5];
-    static bv32_bdf: [Float; 5];
-    static bv32_x: [Float; 4];
-    static bv32_x2: [Float; 4];
-    static bv32_MPTH: [Float; 4];
-}
-pub type Float = ::core::ffi::c_double;
-pub const FRSZ: ::core::ffi::c_int = 80 as ::core::ffi::c_int;
-pub const MAXPP: ::core::ffi::c_int = 265 as ::core::ffi::c_int;
-pub const MINPP: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
-pub const PWSZ: ::core::ffi::c_int = 240 as ::core::ffi::c_int;
-pub const cpp_Qvalue: ::core::ffi::c_int = 3 as ::core::ffi::c_int;
-pub const cpp_scale: ::core::ffi::c_int = (1 as ::core::ffi::c_int) << cpp_Qvalue;
-pub const DECF: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const FRSZD: ::core::ffi::c_int = FRSZ / DECF;
-pub const MAXPPD: ::core::ffi::c_int = MAXPP / DECF;
-pub const MINPPD: ::core::ffi::c_int = MINPP / DECF;
-pub const PWSZD: ::core::ffi::c_int = PWSZ / DECF;
-pub const DFO: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
-pub const MAXPPD1: ::core::ffi::c_int = MAXPPD + 1 as ::core::ffi::c_int;
-pub const LXD: ::core::ffi::c_int = MAXPPD1 + PWSZD;
-pub const XDOFF: ::core::ffi::c_int = LXD - FRSZD;
-pub const HMAXPPD: ::core::ffi::c_int = MAXPPD / 2 as ::core::ffi::c_int;
-pub const M1: ::core::ffi::c_int = MINPPD - 1 as ::core::ffi::c_int;
-pub const M2: ::core::ffi::c_int = MAXPPD1;
-pub const HDECF: ::core::ffi::c_int = DECF / 2 as ::core::ffi::c_int;
-pub const INVDECF: ::core::ffi::c_float = 1.0f32 / 8 as ::core::ffi::c_int as ::core::ffi::c_float;
-pub const MPTH4: ::core::ffi::c_double = 0.3f64;
-pub const DEVTH: ::core::ffi::c_double = 0.25f64;
-pub const TH1: ::core::ffi::c_double = 0.73f64;
-pub const TH2: ::core::ffi::c_double = 0.4f64;
-pub const LPTH1: ::core::ffi::c_double = 0.78f64;
-pub const LPTH2: ::core::ffi::c_double = 0.43f64;
-pub const MPDTH: ::core::ffi::c_double = 0.06f64;
-pub const SMDTH: ::core::ffi::c_double = 0.095f64;
-pub const SMDTH1: ::core::ffi::c_double = 1.0f64 - SMDTH;
-pub const SMDTH2: ::core::ffi::c_double = 1.0f64 + SMDTH;
-pub const MPR1: ::core::ffi::c_double = 1.0f64 - MPDTH;
-pub const MPR2: ::core::ffi::c_double = 1.0f64 + MPDTH;
-pub const MAX_NPEAKS: ::core::ffi::c_int = 7 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_coarsepitch(
-    mut xw: *mut Float,
-    mut xwdm: *mut Float,
-    mut dfm: *mut Float,
-    mut cpplast: ::core::ffi::c_int,
-) -> ::core::ffi::c_int {
-    let mut xwd: [Float; 64] = [0.; 64];
-    let mut _cor: [Float; 35] = [0.; 35];
-    let mut _cor2: [Float; 35] = [0.; 35];
-    let mut _energy: [Float; 35] = [0.; 35];
-    let mut cor: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut cor2: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut energy: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut cor2i: [Float; 7] = [0.; 7];
-    let mut energyi: [Float; 7] = [0.; 7];
-    let mut tmp: [Float; 84] = [0.; 84];
-    let mut threshold: Float = 0.;
-    let mut fp0: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp2: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp3: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut s: Float = 0.;
-    let mut t: Float = 0.;
-    let mut a: Float = 0.;
-    let mut b: Float = 0.;
-    let mut c: Float = 0.;
-    let mut deltae: Float = 0.;
-    let mut cor2max: Float = 0.;
-    let mut energymax: Float = 0.;
-    let mut cor2m: Float = 0.;
-    let mut energym: Float = 0.;
-    let mut ci: Float = 0.;
-    let mut eni: Float = 0.;
-    let mut cpp: ::core::ffi::c_int = 0;
-    let mut maxdev: ::core::ffi::c_int = 0;
-    let mut plag: [::core::ffi::c_int; 7] = [0; 7];
-    let mut mplth: ::core::ffi::c_int = 0;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut j: ::core::ffi::c_int = 0;
-    let mut k: ::core::ffi::c_int = 0;
-    let mut n: ::core::ffi::c_int = 0;
-    let mut npeaks: ::core::ffi::c_int = 0;
-    let mut imax: ::core::ffi::c_int = 0;
-    let mut im: ::core::ffi::c_int = 0;
-    let mut idx: [::core::ffi::c_int; 16] = [0; 16];
-    let mut flag: ::core::ffi::c_int = 0;
-    let mut mpflag: ::core::ffi::c_int = 0;
-    cor = (&raw mut _cor as *mut Float).offset(1 as ::core::ffi::c_int as isize);
-    cor2 = (&raw mut _cor2 as *mut Float).offset(1 as ::core::ffi::c_int as isize);
-    energy = (&raw mut _energy as *mut Float).offset(1 as ::core::ffi::c_int as isize);
-    Fcopy(&raw mut xwd as *mut Float, xwdm, XDOFF);
-    fp1 = &raw mut tmp as *mut Float;
-    fp2 = dfm;
-    i = 0 as ::core::ffi::c_int;
-    while i < DFO {
-        let fresh0 = fp2;
-        fp2 = fp2.offset(1);
-        let fresh1 = fp1;
-        fp1 = fp1.offset(1);
-        *fresh1 = *fresh0;
-        i += 1;
-    }
-    fp0 = (&raw mut xwd as *mut Float).offset(XDOFF as isize);
-    fp3 = xw;
-    i = 0 as ::core::ffi::c_int;
-    while i < FRSZD {
-        k = 0 as ::core::ffi::c_int;
-        while k < DECF {
-            let fresh2 = fp3;
-            fp3 = fp3.offset(1);
-            t = *fresh2;
-            fp2 = fp1.offset(-(1 as ::core::ffi::c_int as isize));
-            j = 0 as ::core::ffi::c_int;
-            while j < DFO {
-                let fresh3 = fp2;
-                fp2 = fp2.offset(-1);
-                t -= bv32_adf[(j + 1 as ::core::ffi::c_int) as usize] * *fresh3;
-                j += 1;
+//! Ported from src/floating/bv32/bv32coarse_pitch.c: coarse pitch search
+//! on the decimated weighted signal.
+
+use super::bv32cnst::{
+    CPP_SCALE, DECF, DEVTH, DFO, FRSZ, FRSZD, HDECF, HMAXPPD, INVDECF, LPTH1, LPTH2, LXD, M1, M2,
+    MAXPPD, MAXPPD1, MAX_NPEAKS, MINPPD, MPR1, MPR2, MPTH4, SMDTH1, SMDTH2, TH1, TH2, XDOFF,
+};
+use super::bv32tables::{bv32_MPTH, bv32_adf, bv32_bdf, bv32_x, bv32_x2};
+use crate::ffi::{slice, slice_mut};
+use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
+
+/// The coarse pitch period, in samples (the decimated lag in Q3), of the weighted
+/// signal frame `xw` (FRSZ), from the decimated signal's memory `xwdm`
+/// (XDOFF) and its decimation filter's memory `dfm` (DFO), both updated, and
+/// the last coarse pitch period `cpplast`.
+///
+/// The normalized correlation peaks are interpolated; a peak at a shorter
+/// lag is preferred when the signal also peaks at its multiples, and a peak
+/// around the last pitch period when it is large enough.
+pub fn coarsepitch(xw: &[Float], xwdm: &mut [Float], dfm: &mut [Float], cpplast: c_int) -> c_int {
+    let xw = &xw[..FRSZ];
+    // Lowpass filter xw to 800 Hz and decimate it into xwd, after its
+    // memory
+    let mut xwd = [0.0; LXD];
+    xwd[..XDOFF].copy_from_slice(&xwdm[..XDOFF]);
+    let mut tmp = [0.0; DFO + FRSZ];
+    tmp[..DFO].copy_from_slice(&dfm[..DFO]);
+    let mut p = DFO;
+    for (i, xw) in xw.chunks_exact(DECF).enumerate() {
+        // All-pole section
+        for &x in xw {
+            let mut t = x;
+            for j in 0..DFO {
+                t -= bv32_adf[j + 1] * tmp[p - 1 - j];
             }
-            let fresh4 = fp1;
-            fp1 = fp1.offset(1);
-            *fresh4 = t;
-            k += 1;
+            tmp[p] = t;
+            p += 1;
         }
-        fp2 = fp1.offset(-(1 as ::core::ffi::c_int as isize));
-        let fresh5 = fp2;
-        fp2 = fp2.offset(-1);
-        t = bv32_bdf[0 as ::core::ffi::c_int as usize] * *fresh5;
-        j = 0 as ::core::ffi::c_int;
-        while j < DFO {
-            let fresh6 = fp2;
-            fp2 = fp2.offset(-1);
-            t += bv32_bdf[(j + 1 as ::core::ffi::c_int) as usize] * *fresh6;
-            j += 1;
+        // All-zero section, at the decimated rate
+        let mut t = bv32_bdf[0] * tmp[p - 1];
+        for j in 0..DFO {
+            t += bv32_bdf[j + 1] * tmp[p - 2 - j];
         }
-        let fresh7 = fp0;
-        fp0 = fp0.offset(1);
-        *fresh7 = t;
-        i += 1;
+        xwd[XDOFF + i] = t;
     }
-    fp1 = fp1.offset(-(DFO as isize));
-    i = 0 as ::core::ffi::c_int;
-    while i < DFO {
-        let fresh8 = fp1;
-        fp1 = fp1.offset(1);
-        *dfm.offset(i as isize) = *fresh8;
-        i += 1;
+    dfm[..DFO].copy_from_slice(&tmp[FRSZ..FRSZ + DFO]);
+    xwdm[..XDOFF].copy_from_slice(&xwd[FRSZD..FRSZD + XDOFF]);
+
+    // The correlation and energy of the prediction basis vector at each lag
+    // (index i is lag i + 1), from index -1: stored at i + O
+    const O: usize = 1;
+    let mut cor = [0.0; MAXPPD1 + O];
+    let mut cor2 = [0.0; MAXPPD1 + O];
+    let mut energy = [0.0; MAXPPD1 + O];
+    let signed_square = |t: Float| if t > 0.0 { t * t } else { -t * t };
+    let x0 = &xwd[MAXPPD1..];
+    let mut s = 0.0;
+    let mut t = 0.0;
+    for (j, &x) in x0.iter().enumerate() {
+        let d = xwd[MAXPPD1 - M1 + j];
+        s += d * d;
+        t += x * d;
     }
-    Fcopy(
-        xwdm,
-        (&raw mut xwd as *mut Float).offset(FRSZD as isize),
-        XDOFF,
-    );
-    fp0 = (&raw mut xwd as *mut Float).offset(MAXPPD1 as isize);
-    fp1 = (&raw mut xwd as *mut Float)
-        .offset(MAXPPD1 as isize)
-        .offset(-(M1 as isize));
-    t = 0.0f64 as Float;
-    s = t;
-    i = 0 as ::core::ffi::c_int;
-    while i < LXD - MAXPPD1 {
-        s += *fp1 * *fp1;
-        let fresh9 = fp0;
-        fp0 = fp0.offset(1);
-        let fresh10 = fp1;
-        fp1 = fp1.offset(1);
-        t += *fresh9 * *fresh10;
-        i += 1;
+    // Flush a vanishing energy to zero
+    if s < 1.0e-10 {
+        s = 0.0;
+        t = 0.0;
     }
-    if s < 1.0e-10f64 {
-        t = 0.0f64 as Float;
-        s = t;
-    }
-    *energy.offset((M1 - 1 as ::core::ffi::c_int) as isize) = s;
-    *cor.offset((M1 - 1 as ::core::ffi::c_int) as isize) = t;
-    if t > 0.0f64 {
-        *cor2.offset((M1 - 1 as ::core::ffi::c_int) as isize) = t * t;
-    } else {
-        *cor2.offset((M1 - 1 as ::core::ffi::c_int) as isize) = -t * t;
-    }
-    fp2 = (&raw mut xwd as *mut Float)
-        .offset(LXD as isize)
-        .offset(-(M1 as isize))
-        .offset(-(1 as ::core::ffi::c_int as isize));
-    fp3 = (&raw mut xwd as *mut Float)
-        .offset(MAXPPD1 as isize)
-        .offset(-(M1 as isize))
-        .offset(-(1 as ::core::ffi::c_int as isize));
-    i = M1;
-    while i < M2 {
-        fp0 = (&raw mut xwd as *mut Float).offset(MAXPPD1 as isize);
-        fp1 = (&raw mut xwd as *mut Float)
-            .offset(MAXPPD1 as isize)
-            .offset(-(i as isize))
-            .offset(-(1 as ::core::ffi::c_int as isize));
-        t = 0.0f64 as Float;
-        j = 0 as ::core::ffi::c_int;
-        while j < LXD - MAXPPD1 {
-            let fresh11 = fp0;
-            fp0 = fp0.offset(1);
-            let fresh12 = fp1;
-            fp1 = fp1.offset(1);
-            t += *fresh11 * *fresh12;
-            j += 1;
+    energy[M1 + O - 1] = s;
+    cor[M1 + O - 1] = t;
+    cor2[M1 + O - 1] = signed_square(t);
+    for i in M1..M2 {
+        let mut t = 0.0;
+        for (j, &x) in x0.iter().enumerate() {
+            t += x * xwd[MAXPPD1 - i - 1 + j];
         }
-        s = s - *fp2 * *fp2 + *fp3 * *fp3;
-        if s < 1.0e-10f64 {
-            t = 0.0f64 as Float;
-            s = t;
+        // Slide the energy window one sample back
+        let (leave, enter) = (xwd[LXD - 1 - i], xwd[MAXPPD1 - 1 - i]);
+        s = s - leave * leave + enter * enter;
+        if s < 1.0e-10 {
+            s = 0.0;
+            t = 0.0;
         }
-        *cor.offset(i as isize) = t;
-        if t > 0.0f64 {
-            *cor2.offset(i as isize) = t * t;
-        } else {
-            *cor2.offset(i as isize) = -t * t;
-        }
-        fp2 = fp2.offset(-1);
-        fp3 = fp3.offset(-1);
-        *energy.offset(i as isize) = s;
-        i += 1;
+        cor[i + O] = t;
+        cor2[i + O] = signed_square(t);
+        energy[i + O] = s;
     }
-    npeaks = 0 as ::core::ffi::c_int;
-    n = MINPPD - 1 as ::core::ffi::c_int;
+
+    // The positive peaks of cor * cor / energy
+    let mut idx = [0usize; MAX_NPEAKS];
+    let mut npeaks = 0;
+    let mut n = MINPPD - 1;
     while npeaks < MAX_NPEAKS && n < MAXPPD {
-        if *cor2.offset(n as isize) * *energy.offset((n - 1 as ::core::ffi::c_int) as isize)
-            > *cor2.offset((n - 1 as ::core::ffi::c_int) as isize) * *energy.offset(n as isize)
-            && *cor2.offset(n as isize) * *energy.offset((n + 1 as ::core::ffi::c_int) as isize)
-                > *cor2.offset((n + 1 as ::core::ffi::c_int) as isize) * *energy.offset(n as isize)
-            && *cor2.offset(n as isize) > 0 as ::core::ffi::c_int as Float
+        let n0 = n + O;
+        if cor2[n0] * energy[n0 - 1] > cor2[n0 - 1] * energy[n0]
+            && cor2[n0] * energy[n0 + 1] > cor2[n0 + 1] * energy[n0]
+            && cor2[n0] > 0.0
         {
-            idx[npeaks as usize] = n;
+            idx[npeaks] = n;
             npeaks += 1;
         }
         n += 1;
     }
-    if npeaks == 0 as ::core::ffi::c_int {
-        return MINPPD * cpp_scale;
+    // No peak: the minimum pitch period; one peak: its lag
+    if npeaks == 0 {
+        return MINPPD as c_int * CPP_SCALE;
     }
-    if npeaks == 1 as ::core::ffi::c_int {
-        return (idx[0 as ::core::ffi::c_int as usize] + 1 as ::core::ffi::c_int) * cpp_scale;
+    if npeaks == 1 {
+        return (idx[0] as c_int + 1) * CPP_SCALE;
     }
-    cor2max = -1e30f64 as Float;
-    energymax = 1.0f64;
-    imax = 0 as ::core::ffi::c_int;
-    i = 0 as ::core::ffi::c_int;
-    while i < npeaks {
-        n = idx[i as usize];
-        a = 0.5f64
-            * (*cor.offset((n + 1 as ::core::ffi::c_int) as isize)
-                + *cor.offset((n - 1 as ::core::ffi::c_int) as isize))
-            - *cor.offset(n as isize);
-        b = 0.5f64
-            * (*cor.offset((n + 1 as ::core::ffi::c_int) as isize)
-                - *cor.offset((n - 1 as ::core::ffi::c_int) as isize));
-        c = *cor.offset(n as isize);
-        im = 0 as ::core::ffi::c_int;
-        cor2m = *cor2.offset(n as isize);
-        energym = *energy.offset(n as isize);
-        eni = *energy.offset(n as isize);
-        if *cor2.offset((n + 1 as ::core::ffi::c_int) as isize)
-            * *energy.offset((n - 1 as ::core::ffi::c_int) as isize)
-            > *cor2.offset((n - 1 as ::core::ffi::c_int) as isize)
-                * *energy.offset((n + 1 as ::core::ffi::c_int) as isize)
-        {
-            deltae =
-                (*energy.offset((n + 1 as ::core::ffi::c_int) as isize) - eni) * INVDECF as Float;
-            k = 0 as ::core::ffi::c_int;
-            while k < HDECF {
-                ci = a * bv32_x2[k as usize] + b * bv32_x[k as usize] + c;
+
+    // Two or more peaks: interpolate each, and find the global maximum
+    let mut plag = [0 as c_int; MAX_NPEAKS];
+    let mut cor2i = [0.0; MAX_NPEAKS];
+    let mut energyi = [0.0; MAX_NPEAKS];
+    let mut cor2max = -1e30;
+    let mut energymax: Float = 1.0;
+    let mut imax = 0;
+    for i in 0..npeaks {
+        // Quadratic interpolation of cor, y(x) = ax^2 + bx + c, and linear
+        // interpolation of energy, on the side of the interpolated peak
+        let n = idx[i] + O;
+        let a = 0.5 * (cor[n + 1] + cor[n - 1]) - cor[n];
+        let b = 0.5 * (cor[n + 1] - cor[n - 1]);
+        let c = cor[n];
+        let mut im: c_int = 0;
+        let mut cor2m = cor2[n];
+        let mut energym = energy[n];
+        let mut eni = energy[n];
+        if cor2[n + 1] * energy[n - 1] > cor2[n - 1] * energy[n + 1] {
+            // Right side
+            let deltae = (energy[n + 1] - eni) * INVDECF as Float;
+            for k in 0..HDECF {
+                let ci = a * bv32_x2[k] + b * bv32_x[k] + c;
                 eni += deltae;
                 if ci * ci * energym > cor2m * eni {
-                    im = k + 1 as ::core::ffi::c_int;
+                    im = k as c_int + 1;
                     cor2m = ci * ci;
                     energym = eni;
                 }
-                k += 1;
             }
         } else {
-            deltae =
-                (*energy.offset((n - 1 as ::core::ffi::c_int) as isize) - eni) * INVDECF as Float;
-            k = 0 as ::core::ffi::c_int;
-            while k < HDECF {
-                ci = a * bv32_x2[k as usize] - b * bv32_x[k as usize] + c;
+            // Left side
+            let deltae = (energy[n - 1] - eni) * INVDECF as Float;
+            for k in 0..HDECF {
+                let ci = a * bv32_x2[k] - b * bv32_x[k] + c;
                 eni += deltae;
                 if ci * ci * energym > cor2m * eni {
-                    im = -k - 1 as ::core::ffi::c_int;
+                    im = -(k as c_int) - 1;
                     cor2m = ci * ci;
                     energym = eni;
                 }
-                k += 1;
             }
         }
-        plag[i as usize] = (idx[i as usize] + 1 as ::core::ffi::c_int) * cpp_scale + im;
-        cor2i[i as usize] = cor2m;
-        energyi[i as usize] = energym;
+        plag[i] = (idx[i] as c_int + 1) * CPP_SCALE + im;
+        cor2i[i] = cor2m;
+        energyi[i] = energym;
         if cor2m * energymax > cor2max * energym {
             imax = i;
             cor2max = cor2m;
             energymax = energym;
         }
-        i += 1;
     }
-    cpp = plag[imax as usize];
-    mplth = plag[(npeaks - 1 as ::core::ffi::c_int) as usize];
-    maxdev = (DEVTH * cpplast as ::core::ffi::c_double) as ::core::ffi::c_int;
-    im = -(1 as ::core::ffi::c_int);
-    cor2m = -1.0e30f64 as Float;
-    energym = 1.0f64;
-    i = 0 as ::core::ffi::c_int;
-    while i < npeaks {
-        if abs(plag[i as usize] - cpplast) <= maxdev {
-            if cor2i[i as usize] * energym > cor2m * energyi[i as usize] {
-                im = i;
-                cor2m = cor2i[i as usize];
-                energym = energyi[i as usize];
-            }
+    let cpp = plag[imax];
+    // The last peak's lag
+    let mplth = plag[npeaks - 1];
+
+    // The largest peak around the last pitch period, if any
+    let maxdev = (DEVTH * cpplast as Float) as c_int;
+    let mut im: Option<usize> = None;
+    let mut cor2m = -1e30;
+    let mut energym: Float = 1.0;
+    for i in 0..npeaks {
+        if (plag[i] - cpplast).abs() <= maxdev && cor2i[i] * energym > cor2m * energyi[i] {
+            im = Some(i);
+            cor2m = cor2i[i];
+            energym = energyi[i];
         }
-        i += 1;
     }
-    i = 0 as ::core::ffi::c_int;
-    while (plag[i as usize] as ::core::ffi::c_double) < 0.5f64 * mplth as ::core::ffi::c_double {
-        if i != im {
-            threshold = TH1 as Float;
-        } else {
-            threshold = TH2 as Float;
-        }
-        if cor2i[i as usize] * energymax > threshold * cor2max * energyi[i as usize] {
-            flag = 1 as ::core::ffi::c_int;
-            j = i + 1 as ::core::ffi::c_int;
-            k = 0 as ::core::ffi::c_int;
-            s = (2.0f32 * plag[i as usize] as ::core::ffi::c_float) as Float;
+
+    // A peak in the first half of the pitch range qualifies if there are
+    // large enough peaks at every multiple of its lag
+    let mut i = 0;
+    while (plag[i] as Float) < 0.5 * mplth as Float {
+        // A lower threshold around the last pitch period
+        let threshold = if im != Some(i) { TH1 } else { TH2 };
+        if cor2i[i] * energymax > threshold * cor2max * energyi[i] {
+            let mut qualified = true;
+            let mut j = i + 1;
+            let mut k = 0;
+            // Twice the lag, computed in single precision as in C
+            let mut s = (2.0f32 * plag[i] as f32) as Float;
             while s <= mplth as Float {
-                mpflag = 0 as ::core::ffi::c_int;
-                a = MPR1 * s;
-                b = MPR2 * s;
+                // The range of the multiple
+                let a = MPR1 * s;
+                let b = MPR2 * s;
+                let mut found = false;
                 while j < npeaks {
-                    if plag[j as usize] as Float > b {
+                    if plag[j] as Float > b {
                         break;
                     }
-                    if plag[j as usize] as Float > a {
-                        if k < 4 as ::core::ffi::c_int {
-                            c = bv32_MPTH[k as usize];
-                        } else {
-                            c = MPTH4 as Float;
-                        }
-                        if cor2i[j as usize] * energymax > c * cor2max * energyi[j as usize] {
-                            mpflag = 1 as ::core::ffi::c_int;
+                    if plag[j] as Float > a {
+                        let c = if k < 4 { bv32_MPTH[k] } else { MPTH4 };
+                        if cor2i[j] * energymax > c * cor2max * energyi[j] {
+                            found = true;
                             break;
                         }
                     }
                     j += 1;
                 }
-                if mpflag == 0 as ::core::ffi::c_int {
-                    flag = 0 as ::core::ffi::c_int;
+                if !found {
+                    qualified = false;
                     break;
-                } else {
-                    k += 1;
-                    s += plag[i as usize] as Float;
                 }
+                k += 1;
+                s += plag[i] as Float;
             }
-            if flag == 1 as ::core::ffi::c_int {
-                return plag[i as usize];
+            if qualified {
+                return plag[i];
             }
         }
         i += 1;
+        // Defensive bound check: the lags are positive, so the loop
+        // condition fails at the last peak
         if i == npeaks {
             break;
         }
     }
-    if im != -(1 as ::core::ffi::c_int) {
+
+    // None qualified: a large enough peak around the last pitch period,
+    // else the global maximum
+    if let Some(im) = im {
         if im == imax {
             return cpp;
         }
         if im < imax {
             if cor2m * energymax > LPTH2 * cor2max * energym {
-                if plag[im as usize] > HMAXPPD * cpp_scale {
-                    return plag[im as usize];
+                if plag[im] > HMAXPPD as c_int * CPP_SCALE {
+                    return plag[im];
                 }
-                k = 2 as ::core::ffi::c_int;
-                while k <= 5 as ::core::ffi::c_int {
-                    s = (plag[imax as usize] as ::core::ffi::c_float / k as ::core::ffi::c_float)
-                        as Float;
-                    a = SMDTH1 * s;
-                    b = SMDTH2 * s;
-                    if plag[im as usize] as Float > a && (plag[im as usize] as Float) < b {
-                        return plag[im as usize];
-                    }
-                    k += 1;
+                if is_submultiple(plag[im], plag[imax]) {
+                    return plag[im];
                 }
             }
         } else if cor2m * energymax > LPTH1 * cor2max * energym {
-            return plag[im as usize];
+            return plag[im];
         }
     }
-    return cpp;
+    cpp
+}
+
+/// Whether `lag` is within SMDTH of `of` / k, for k from 2 to 5. The
+/// division is in single precision as in C: it decides, for example, that
+/// 365 is a third of 1000.
+fn is_submultiple(lag: c_int, of: c_int) -> bool {
+    (2..=5).any(|k| {
+        let s = (of as f32 / k as f32) as Float;
+        let a = SMDTH1 * s;
+        let b = SMDTH2 * s;
+        lag as Float > a && (lag as Float) < b
+    })
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_coarsepitch`.
+///
+/// # Safety
+///
+/// `xw` must be valid for FRSZ elements, `xwdm` for XDOFF and `dfm` for
+/// DFO.
+#[export_name = "bv32_coarsepitch"]
+pub unsafe extern "C" fn c_coarsepitch(
+    xw: *mut Float,
+    xwdm: *mut Float,
+    dfm: *mut Float,
+    cpplast: c_int,
+) -> c_int {
+    coarsepitch(
+        slice(xw, FRSZ as c_int),
+        slice_mut(xwdm, XDOFF as c_int),
+        slice_mut(dfm, DFO as c_int),
+        cpplast,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::floating::bv32::bv32cnst::{MAXPP, MINPP};
+
+    #[test]
+    fn submultiple_in_single_precision() {
+        // In double precision 365 is just outside the range around 1000 / 3
+        assert!(is_submultiple(365, 1000));
+        assert!(is_submultiple(730, 2000));
+        assert!(is_submultiple(500, 1000));
+        assert!(!is_submultiple(700, 1000));
+    }
+
+    #[test]
+    fn finds_the_period_of_a_pulse_train() {
+        // A smoothed pulse train of period 120, over enough frames to fill
+        // the decimated memory
+        let period = 120;
+        let x: Vec<Float> = (0..FRSZ * 20)
+            .map(|n| match n % period {
+                0 => 1000.0,
+                1 | 119 => 600.0,
+                2 | 118 => 200.0,
+                _ => 0.0,
+            })
+            .collect();
+        let (mut xwdm, mut dfm) = ([0.0; XDOFF], [0.0; DFO]);
+        let mut cpp = 0;
+        for xw in x.chunks_exact(FRSZ) {
+            cpp = coarsepitch(xw, &mut xwdm, &mut dfm, cpp);
+        }
+        assert!((MINPP as c_int..=MAXPP as c_int).contains(&cpp), "{cpp}");
+        let lag = cpp as Float;
+        assert!((lag - period as Float).abs() <= 4.0, "lag {lag}");
+    }
 }

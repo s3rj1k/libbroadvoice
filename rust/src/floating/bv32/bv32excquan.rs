@@ -1,241 +1,203 @@
-pub type __int16_t = i16;
-pub type int16_t = __int16_t;
-pub type Float = ::core::ffi::c_double;
-pub const MAXPP: ::core::ffi::c_int = 265 as ::core::ffi::c_int;
-pub const SFRSZ: ::core::ffi::c_int = 40 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const VDIM: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
-pub const CBSZ: ::core::ffi::c_int = 32 as ::core::ffi::c_int;
-pub const LPCO: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_excquan(
-    mut qv: *mut Float,
-    mut idx: *mut int16_t,
-    mut d: *mut Float,
-    mut h: *mut Float,
-    mut b: *mut Float,
-    mut beta: Float,
-    mut ltsym: *mut Float,
-    mut ltnfm: *mut Float,
-    mut stnfm: *mut Float,
-    mut cb: *mut Float,
-    mut pp: ::core::ffi::c_int,
+//! Ported from src/floating/bv32/bv32excquan.c: excitation quantization by
+//! noise feedback coding.
+
+use super::bv32cnst::{CBSZ, FRSZ, MAXPP1, NVPSSF, SFRSZ, VDIM};
+use crate::ffi::{slice, slice_mut};
+use crate::floating::common::bvcommon::LPCO;
+use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
+
+/// The filters of the noise feedback coder
+#[derive(Clone, Copy, Debug)]
+pub struct Filters<'a> {
+    /// Short-term noise feedback filter (LPCO + 1)
+    pub h: &'a [Float],
+    /// 3-tap pitch predictor
+    pub b: &'a [Float],
+    /// 1-tap long-term noise feedback filter
+    pub beta: Float,
+}
+
+/// The filter memories of the noise feedback coder (fields of the encoder
+/// state)
+#[derive(Debug)]
+pub struct Memory<'a> {
+    /// Long-term synthesis filter (MAXPP1 + FRSZ)
+    pub ltsym: &'a mut [Float],
+    /// Long-term noise feedback filter (MAXPP1 + FRSZ)
+    pub ltnfm: &'a mut [Float],
+    /// Short-term noise feedback filter (LPCO)
+    pub stnfm: &'a mut [Float],
+}
+
+/// Quantize the excitation of the subframe of prediction residual `d`
+/// (SFRSZ) by noise feedback coding with the filters `f` and pitch period
+/// `pp` into `qv` (SFRSZ): for each vector the signed codevector of `cb`
+/// (CBSZ * VDIM) giving the least noise feedback error, whose indices go
+/// into `idx` (NVPSSF; CBSZ added for a negative sign). The filter memories
+/// `mem` are updated.
+pub fn excquan(
+    qv: &mut [Float],
+    idx: &mut [i16],
+    d: &[Float],
+    f: &Filters,
+    mem: &mut Memory,
+    cb: &[Float],
+    pp: usize,
 ) {
-    let mut qzir: [Float; 4] = [0.; 4];
-    let mut zbuf: [Float; 4] = [0.; 4];
-    let mut buf: [Float; 48] = [0.; 48];
-    let mut a0: Float = 0.;
-    let mut a1: Float = 0.;
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fpm: *mut Float = (&raw mut buf as *mut Float)
-        .offset((LPCO - 1 as ::core::ffi::c_int) as isize)
-        as *mut Float;
-    let mut fp2: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp3: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp4: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut sign: Float = 1.0f64;
-    let mut ltfv: [Float; 4] = [0.; 4];
-    let mut ppv: [Float; 4] = [0.; 4];
-    let mut qzsr: [Float; 128] = [0.; 128];
-    let mut i: ::core::ffi::c_int = 0;
-    let mut j: ::core::ffi::c_int = 0;
-    let mut m: ::core::ffi::c_int = 0;
-    let mut n: ::core::ffi::c_int = 0;
-    let mut jmin: ::core::ffi::c_int = 0;
-    let mut iv: ::core::ffi::c_int = 0;
-    let mut E: Float = 0.;
-    let mut Emin: Float = 0.;
-    let mut e: Float = 0.;
-    fp1 = stnfm.offset((LPCO - 1 as ::core::ffi::c_int) as isize) as *mut Float;
-    i = 0 as ::core::ffi::c_int;
-    while i < LPCO {
-        let fresh0 = fp1;
-        fp1 = fp1.offset(-1);
-        buf[i as usize] = *fresh0;
-        i += 1;
+    let (h, b, beta) = (f.h, f.b, f.beta);
+    let ltsym = &mut mem.ltsym[..MAXPP1 + FRSZ];
+    let ltnfm = &mut mem.ltnfm[..MAXPP1 + FRSZ];
+    // The filter memory, oldest first, then the signal: avoids shifting
+    let mut buf = [0.0; LPCO + SFRSZ];
+    for i in 0..LPCO {
+        buf[i] = mem.stnfm[LPCO - 1 - i];
     }
-    fp2 = cb;
-    fp3 = &raw mut qzsr as *mut Float;
-    j = 0 as ::core::ffi::c_int;
-    while j < CBSZ {
-        let fresh1 = fp2;
-        fp2 = fp2.offset(1);
-        *fp3 = *fresh1;
-        n = 1 as ::core::ffi::c_int;
-        while n < VDIM {
-            fp1 = h.offset(n as isize) as *mut Float;
-            fp4 = fp3;
-            let fresh2 = fp2;
-            fp2 = fp2.offset(1);
-            a0 = *fresh2;
-            i = 0 as ::core::ffi::c_int;
-            while i < n {
-                let fresh3 = fp4;
-                fp4 = fp4.offset(1);
-                let fresh4 = fp1;
-                fp1 = fp1.offset(-1);
-                a0 -= *fresh3 * *fresh4;
-                i += 1;
+
+    // The zero-state response of each codevector
+    let mut qzsr = [0.0; VDIM * CBSZ];
+    for (cv, zsr) in cb[..CBSZ * VDIM]
+        .chunks_exact(VDIM)
+        .zip(qzsr.chunks_exact_mut(VDIM))
+    {
+        zsr[0] = cv[0];
+        for n in 1..VDIM {
+            let mut a0 = cv[n];
+            for i in 0..n {
+                a0 -= zsr[i] * h[n - i];
             }
-            *fp4 = a0;
-            n += 1;
+            zsr[n] = a0;
         }
-        fp3 = fp3.offset(VDIM as isize);
-        j += 1;
     }
-    iv = 0 as ::core::ffi::c_int;
-    m = 0 as ::core::ffi::c_int;
-    while m < SFRSZ {
-        fp2 = &raw mut ltfv as *mut Float;
-        fp3 = &raw mut ppv as *mut Float;
-        n = m;
-        while n < m + VDIM {
-            fp1 = ltsym.offset((MAXPP1 + n - pp + 1 as ::core::ffi::c_int) as isize) as *mut Float;
-            let fresh5 = fp1;
-            fp1 = fp1.offset(-1);
-            a1 = *b.offset(0 as ::core::ffi::c_int as isize) * *fresh5;
-            let fresh6 = fp1;
-            fp1 = fp1.offset(-1);
-            a1 += *b.offset(1 as ::core::ffi::c_int as isize) * *fresh6;
-            let fresh7 = fp1;
-            fp1 = fp1.offset(-1);
-            a1 += *b.offset(2 as ::core::ffi::c_int as isize) * *fresh7;
-            let fresh8 = fp3;
-            fp3 = fp3.offset(1);
-            *fresh8 = a1;
-            let fresh9 = fp2;
-            fp2 = fp2.offset(1);
-            *fresh9 = a1 + beta * *ltnfm.offset((MAXPP1 + n - pp) as isize);
-            n += 1;
+
+    let mut ppv = [0.0; VDIM];
+    let mut ltfv = [0.0; VDIM];
+    let mut qzir = [0.0; VDIM];
+    // Set once: a vector without any candidate keeps the previous sign
+    let mut sign: Float = 1.0;
+    for (iv, m) in (0..SFRSZ).step_by(VDIM).enumerate() {
+        // The pitch-predicted vector (independent of the codevector tried,
+        // as VDIM is below the minimum pitch period), with and without the
+        // long-term noise feedback
+        for k in 0..VDIM {
+            let p = MAXPP1 + m + k + 1 - pp;
+            let mut a1 = b[0] * ltsym[p];
+            a1 += b[1] * ltsym[p - 1];
+            a1 += b[2] * ltsym[p - 2];
+            ppv[k] = a1;
+            ltfv[k] = a1 + beta * ltnfm[p - 1];
         }
-        fp2 = &raw mut ppv as *mut Float;
-        fp4 = &raw mut ltfv as *mut Float;
-        fp3 = &raw mut qzir as *mut Float;
-        n = m;
-        while n < m + VDIM {
-            fp1 = (&raw mut buf as *mut Float).offset(n as isize) as *mut Float;
-            a0 = *d.offset(n as isize);
-            i = LPCO;
-            while i > 0 as ::core::ffi::c_int {
-                let fresh10 = fp1;
-                fp1 = fp1.offset(1);
-                a0 -= *fresh10 * *h.offset(i as isize);
-                i -= 1;
+        // The zero-input response
+        for k in 0..VDIM {
+            let n = m + k;
+            let mut a0 = d[n];
+            for i in (1..=LPCO).rev() {
+                a0 -= buf[n + LPCO - i] * h[i];
             }
-            let fresh11 = fp4;
-            fp4 = fp4.offset(1);
-            let fresh12 = fp3;
-            fp3 = fp3.offset(1);
-            *fresh12 = a0 - *fresh11;
-            let fresh13 = fp2;
-            fp2 = fp2.offset(1);
-            a0 -= *fresh13;
-            *fp1 = a0;
-            n += 1;
+            // v[n], less the two long-term filters
+            qzir[k] = a0 - ltfv[k];
+            a0 -= ppv[k];
+            buf[n + LPCO] = a0;
         }
-        Emin = 1.0e30f64 as Float;
-        fp4 = &raw mut qzsr as *mut Float;
-        jmin = 0 as ::core::ffi::c_int;
-        j = 0 as ::core::ffi::c_int;
-        while j < CBSZ {
-            fp2 = &raw mut qzir as *mut Float;
-            E = 0.0f64 as Float;
-            n = 0 as ::core::ffi::c_int;
-            while n < VDIM {
-                let fresh14 = fp2;
-                fp2 = fp2.offset(1);
-                let fresh15 = fp4;
-                fp4 = fp4.offset(1);
-                e = *fresh14 - *fresh15;
-                E += e * e;
-                n += 1;
+
+        // The signed codevector minimizing the energy of the error
+        let mut emin = 1.0e30;
+        let mut jmin = 0;
+        for (j, zsr) in qzsr.chunks_exact(VDIM).enumerate() {
+            for s in [1.0, -1.0] {
+                let mut e2 = 0.0;
+                for n in 0..VDIM {
+                    let e = if s > 0.0 {
+                        qzir[n] - zsr[n]
+                    } else {
+                        qzir[n] + zsr[n]
+                    };
+                    e2 += e * e;
+                }
+                if e2 < emin {
+                    jmin = j;
+                    emin = e2;
+                    sign = s;
+                }
             }
-            if E < Emin {
-                jmin = j;
-                Emin = E;
-                sign = 1.0f32 as Float;
-            }
-            fp4 = fp4.offset(-(VDIM as isize));
-            fp2 = &raw mut qzir as *mut Float;
-            E = 0.0f64 as Float;
-            n = 0 as ::core::ffi::c_int;
-            while n < VDIM {
-                let fresh16 = fp2;
-                fp2 = fp2.offset(1);
-                let fresh17 = fp4;
-                fp4 = fp4.offset(1);
-                e = *fresh16 + *fresh17;
-                E += e * e;
-                n += 1;
-            }
-            if E < Emin {
-                jmin = j;
-                Emin = E;
-                sign = -1.0f32 as Float;
-            }
-            j += 1;
         }
-        if sign == 1.0f64 {
-            let fresh18 = iv;
-            iv = iv + 1;
-            *idx.offset(fresh18 as isize) = jmin as int16_t;
-        } else {
-            let fresh19 = iv;
-            iv = iv + 1;
-            *idx.offset(fresh19 as isize) = (jmin + CBSZ) as int16_t;
+        // The sign is the index's top bit
+        idx[iv] = (if sign == 1.0 { jmin } else { jmin + CBSZ }) as i16;
+        let mut zbuf = [0.0; VDIM];
+        for n in 0..VDIM {
+            zbuf[n] = sign * cb[jmin * VDIM + n];
         }
-        fp3 = cb.offset((jmin * VDIM) as isize) as *mut Float;
-        n = 0 as ::core::ffi::c_int;
-        while n < VDIM {
-            let fresh20 = fp3;
-            fp3 = fp3.offset(1);
-            zbuf[n as usize] = sign * *fresh20;
-            n += 1;
-        }
-        fp2 = &raw mut ppv as *mut Float;
-        fp3 = &raw mut zbuf as *mut Float;
-        fp4 = &raw mut ltfv as *mut Float;
-        n = m;
-        while n < m + VDIM {
-            fpm = (&raw mut buf as *mut Float).offset(n as isize) as *mut Float;
-            a0 = *d.offset(n as isize);
-            i = LPCO;
-            while i > 0 as ::core::ffi::c_int {
-                let fresh21 = fpm;
-                fpm = fpm.offset(1);
-                a0 -= *fresh21 * *h.offset(i as isize);
-                i -= 1;
+
+        // Update the filter memories
+        for k in 0..VDIM {
+            let n = m + k;
+            let mut a0 = d[n];
+            for i in (1..=LPCO).rev() {
+                a0 -= buf[n + LPCO - i] * h[i];
             }
-            let fresh22 = fp4;
-            fp4 = fp4.offset(1);
-            a1 = a0 - *fresh22;
-            a1 -= *fp3;
-            *ltnfm.offset((MAXPP1 + n) as isize) = a1;
-            let fresh23 = fp3;
-            fp3 = fp3.offset(1);
-            let fresh24 = fp2;
-            fp2 = fp2.offset(1);
-            *qv.offset(n as isize) = *fresh23 + *fresh24;
-            *ltsym.offset((MAXPP1 + n) as isize) = *qv.offset(n as isize);
-            a0 -= *qv.offset(n as isize);
-            *fpm = a0;
-            n += 1;
+            // u[n], then the quantization error q[n]
+            let mut a1 = a0 - ltfv[k];
+            a1 -= zbuf[k];
+            ltnfm[MAXPP1 + n] = a1;
+            // The quantized excitation
+            qv[n] = zbuf[k] + ppv[k];
+            ltsym[MAXPP1 + n] = qv[n];
+            // qs[n] = u[n] - qv[n]
+            a0 -= qv[n];
+            buf[n + LPCO] = a0;
         }
-        m += VDIM;
     }
-    i = 0 as ::core::ffi::c_int;
-    while i < LPCO {
-        let fresh25 = fpm;
-        fpm = fpm.offset(-1);
-        *stnfm.offset(i as isize) = *fresh25;
-        i += 1;
+
+    // The filter memories after the subframe, most recent first
+    for i in 0..LPCO {
+        mem.stnfm[i] = buf[SFRSZ + LPCO - 1 - i];
     }
-    fp2 = ltnfm.offset(SFRSZ as isize) as *mut Float;
-    fp3 = ltsym.offset(SFRSZ as isize) as *mut Float;
-    i = 0 as ::core::ffi::c_int;
-    while i < MAXPP1 {
-        *ltnfm.offset(i as isize) = *fp2.offset(i as isize);
-        *ltsym.offset(i as isize) = *fp3.offset(i as isize);
-        i += 1;
-    }
+    ltnfm.copy_within(SFRSZ..SFRSZ + MAXPP1, 0);
+    ltsym.copy_within(SFRSZ..SFRSZ + MAXPP1, 0);
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_excquan`.
+///
+/// # Safety
+///
+/// `qv` and `d` must be valid for SFRSZ elements, `idx` for NVPSSF, `h` for
+/// LPCO + 1, `b` for 3, `ltsym` and `ltnfm` for MAXPP1 + FRSZ, `stnfm` for
+/// LPCO, `cb` for CBSZ * VDIM; `pp` from MINPP to MAXPP - 1.
+#[export_name = "bv32_excquan"]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn c_excquan(
+    qv: *mut Float,
+    idx: *mut i16,
+    d: *mut Float,
+    h: *mut Float,
+    b: *mut Float,
+    beta: Float,
+    ltsym: *mut Float,
+    ltnfm: *mut Float,
+    stnfm: *mut Float,
+    cb: *mut Float,
+    pp: c_int,
+) {
+    let (lpco, lt) = (LPCO as c_int, (MAXPP1 + FRSZ) as c_int);
+    let f = Filters {
+        h: slice(h, lpco + 1),
+        b: slice(b, 3),
+        beta,
+    };
+    let mut mem = Memory {
+        ltsym: slice_mut(ltsym, lt),
+        ltnfm: slice_mut(ltnfm, lt),
+        stnfm: slice_mut(stnfm, lpco),
+    };
+    excquan(
+        slice_mut(qv, SFRSZ as c_int),
+        slice_mut(idx, NVPSSF as c_int),
+        slice(d, SFRSZ as c_int),
+        &f,
+        &mut mem,
+        slice(cb, (CBSZ * VDIM) as c_int),
+        pp as usize,
+    );
 }

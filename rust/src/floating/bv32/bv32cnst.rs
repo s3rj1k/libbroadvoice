@@ -2,6 +2,7 @@
 //! rewritten modules use so far).
 
 use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
 
 /// Frame size
 pub const FRSZ: usize = 80;
@@ -71,3 +72,49 @@ pub const SVD1: usize = 3;
 pub const LSPECBSZ21: usize = 32;
 pub const SVD2: usize = 5;
 pub const LSPECBSZ22: usize = 32;
+
+/// Excitation vectors per subframe
+pub const NVPSSF: usize = SFRSZ / VDIM;
+
+// Coarse pitch search on the decimated signal
+/// Decimated frame size
+pub const FRSZD: usize = FRSZ / DECF;
+/// Maximum decimated pitch period
+pub const MAXPPD: usize = MAXPP / DECF;
+/// Minimum decimated pitch period
+pub const MINPPD: usize = MINPP / DECF;
+/// Pitch analysis window size, and decimated
+pub const PWSZ: usize = 240;
+pub const PWSZD: usize = PWSZ / DECF;
+/// Decimation filter order
+pub const DFO: usize = 4;
+pub const MAXPPD1: usize = MAXPPD + 1;
+/// Decimated signal buffer length, and start of the frame in it
+pub const LXD: usize = MAXPPD1 + PWSZD;
+pub const XDOFF: usize = LXD - FRSZD;
+pub const HMAXPPD: usize = MAXPPD / 2;
+pub const M1: usize = MINPPD - 1;
+pub const M2: usize = MAXPPD1;
+pub const HDECF: usize = DECF / 2;
+/// 1 / DECF, in single precision as in C
+pub const INVDECF: f32 = 1.0 / DECF as f32;
+/// Coarse pitch period scale
+pub const CPP_QVALUE: u32 = 3;
+pub const CPP_SCALE: c_int = 1 << CPP_QVALUE;
+pub const MAX_NPEAKS: usize = 7;
+/// Thresholds of the peaks at multiples, around the last pitch and at
+/// sub-multiples
+pub const MPTH4: Float = 0.3;
+pub const DEVTH: Float = 0.25;
+pub const TH1: Float = 0.73;
+pub const TH2: Float = 0.4;
+pub const LPTH1: Float = 0.78;
+pub const LPTH2: Float = 0.43;
+pub const MPDTH: Float = 0.06;
+pub const SMDTH: Float = 0.095;
+pub const SMDTH1: Float = 1.0 - SMDTH;
+pub const SMDTH2: Float = 1.0 + SMDTH;
+pub const MPR1: Float = 1.0 - MPDTH;
+pub const MPR2: Float = 1.0 + MPDTH;
+/// Decimation factor of the coarse pitch search
+pub const DECF: usize = 8;
