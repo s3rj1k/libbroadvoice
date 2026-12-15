@@ -38,6 +38,7 @@ for codec in 16 32; do
     for signal in silence sine sweep noise square impulses voiced; do
         in="$WORK/$codec.$signal.raw"
         "$C" gen -q --codec $codec --signal $signal --duration 2 --freq 150 --freq2 2500 --amplitude 20000 "$in"
+        both "bv$codec.$signal.gen" gen --codec $codec --signal $signal --duration 2 --freq 150 --freq2 2500 --amplitude 20000 --seed 5
         for k in 1 7; do
             for fmt in g192 packed; do
                 for state in alloc new caller; do

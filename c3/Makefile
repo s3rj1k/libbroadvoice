@@ -3,14 +3,17 @@
 #
 # Makefile for the C3 port of the library (see README.md).
 #
-# The C3 library exports the same C ABI as the C library, so the existing
-# C test suite is built against it unchanged. It needs a configured tree for
-# the generated src/broadvoice.h and config.h: run ./configure at the top
-# level first, or point BUILDDIR at a configured (out-of-tree) build.
+# Two test suites run against the C3 library:
+#  - the C test suite in ../tests, built unchanged against the C ABI. It
+#    needs a configured tree for the generated src/broadvoice.h and config.h:
+#    run ./configure at the top level first, or point BUILDDIR at a
+#    configured (out-of-tree) build.
+#  - the C3 tests and tools in test/, built with the library sources.
 #
 #   make            build the release libraries (build/)
-#   make check      run the C test suite against the release libraries
-#   make check-safe run it against the safe build (runtime bounds checks)
+#   make check      run both test suites against the release build
+#   make check-safe run them against the safe build (runtime bounds checks)
+#   make tools      build the C3 tools: bvtool and the manual CLIs
 #   make compare    require byte-identical output from the C and C3 libraries
 #   make abi        require the shared library to export exactly exports.txt
 #   make layout     regenerate src/*/layout.c3 from the C headers
@@ -43,6 +46,15 @@ TEST_SOURCES = $(TESTDIR)/test_broadvoice.c $(TESTDIR)/test_bitstream.c \
                $(TESTDIR)/test_faults.c $(TESTDIR)/test_filters.c \
                $(TESTDIR)/test_lspquan.c $(TESTDIR)/g192_bit_stream.c
 BVTOOL_SOURCES = $(TESTDIR)/bvtool.c $(TESTDIR)/g192_bit_stream.c
+
+# The C3 tests and tools use the C3 standard library
+TOOL_FLAGS = --header-output $(OUT)/headers --fp-math=strict
+TEST_SUPPORT = test/bvtest.c3 test/g192.c3
+UNIT_SOURCES := $(sort $(wildcard test/test_*.c3))
+C3_TOOLS = bvtool broadvoice_tests bv16_tests bv32_tests
+
+# Optimization and checks of a build variant (release or safe)
+variant = $(if $(filter safe,$(1)),$(SAFE),$(RELEASE))
 
 all: lib
 
@@ -95,10 +107,46 @@ $(OUT)/%/test_interpose: $(OUT)/%/libbroadvoice.so $(TESTDIR)/test_interpose.c
 $(OUT)/%/bvtool: $(OUT)/%/libbroadvoice.a $(BVTOOL_SOURCES)
 	$(CC) $(TEST_CFLAGS) $(BVTOOL_SOURCES) $< -lm -o $@
 
-check-%: $(OUT)/%/test_broadvoice $(OUT)/%/test_interpose $(OUT)/%/bvtool
+# --------------------------------------------------------------------------
+# The C3 tests and tools (build/VARIANT/c3/)
+# --------------------------------------------------------------------------
+
+$(OUT)/%/c3/unit_tests: $(SOURCES) $(TEST_SUPPORT) $(UNIT_SOURCES) | check-c3c
+	@mkdir -p $(@D)
+	$(C3C) compile-test --suppress-run --output-dir $(@D) $(TOOL_FLAGS) $(call variant,$*) \
+		$(UNIT_SOURCES) $(TEST_SUPPORT) $(SOURCES) -o $(@F)
+
+$(OUT)/%/c3/bvtool: test/bvtool.c3 $(SOURCES) $(TEST_SUPPORT) | check-c3c
+	@mkdir -p $(@D)
+	$(C3C) compile $(TOOL_FLAGS) $(call variant,$*) $< $(TEST_SUPPORT) $(SOURCES) -o $@
+
+$(OUT)/%/c3/broadvoice_tests: test/broadvoice_tests.c3 $(SOURCES) $(TEST_SUPPORT) | check-c3c
+	@mkdir -p $(@D)
+	$(C3C) compile $(TOOL_FLAGS) $(call variant,$*) $< $(TEST_SUPPORT) $(SOURCES) -o $@
+
+$(OUT)/%/c3/bv16_tests: test/bv_tests.c3 $(SOURCES) $(TEST_SUPPORT) | check-c3c
+	@mkdir -p $(@D)
+	$(C3C) compile $(TOOL_FLAGS) $(call variant,$*) $< $(TEST_SUPPORT) $(SOURCES) -o $@
+
+$(OUT)/%/c3/bv32_tests: test/bv_tests.c3 $(SOURCES) $(TEST_SUPPORT) | check-c3c
+	@mkdir -p $(@D)
+	$(C3C) compile -D BV32 $(TOOL_FLAGS) $(call variant,$*) $< $(TEST_SUPPORT) $(SOURCES) -o $@
+
+tools: $(addprefix $(OUT)/release/c3/,$(C3_TOOLS))
+
+# --------------------------------------------------------------------------
+# Running the tests
+# --------------------------------------------------------------------------
+
+# The C test suite, then the C3 tests; tests/bvtool_tests.sh runs with the
+# C and with the C3 bvtool.
+check-%: $(OUT)/%/test_broadvoice $(OUT)/%/test_interpose $(OUT)/%/bvtool \
+         $(OUT)/%/c3/unit_tests $(addprefix $(OUT)/%/c3/,$(C3_TOOLS))
 	$(OUT)/$*/test_broadvoice
 	$(OUT)/$*/test_interpose
 	BVTOOL=$(OUT)/$*/bvtool TEST_DATA_DIR=$(TEST_DATA_DIR) sh $(TESTDIR)/bvtool_tests.sh
+	BROADVOICE_TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/c3/unit_tests
+	BVTOOL=$(OUT)/$*/c3/bvtool TEST_DATA_DIR=$(TEST_DATA_DIR) sh $(TESTDIR)/bvtool_tests.sh
 
 check: check-release
 
@@ -113,8 +161,11 @@ $(OUT)/c/bvtool: $(C_LIB_STATIC) $(BVTOOL_SOURCES)
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) $(BVTOOL_SOURCES) $(C_LIB_STATIC) -lm -o $@
 
-compare: $(OUT)/c/bvtool $(OUT)/release/bvtool
+# The C bvtool on the C library against: the C bvtool on the C3 library,
+# then the C3 bvtool
+compare: $(OUT)/c/bvtool $(OUT)/release/bvtool $(OUT)/release/c3/bvtool
 	sh tools/compare.sh $(OUT)/c/bvtool $(OUT)/release/bvtool $(TEST_DATA_DIR)
+	sh tools/compare.sh $(OUT)/c/bvtool $(OUT)/release/c3/bvtool $(TEST_DATA_DIR)
 
 # Exactly the names in exports.txt are exported, and the C library exports
 # all of them too.
@@ -138,5 +189,5 @@ clean:
 
 # check-release and check-safe come from the check-% pattern rule, which make
 # does not apply to .PHONY targets.
-.PHONY: all lib lib-safe check compare abi layout clean check-c3c
+.PHONY: all lib lib-safe tools check compare abi layout clean check-c3c
 .SECONDARY:

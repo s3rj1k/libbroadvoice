@@ -22,8 +22,9 @@ build. This directory builds the C3 library separately.
 
 ```sh
 make -C c3              # build/release/libbroadvoice.{a,so}
-make -C c3 check        # C test suite against the C3 release build
+make -C c3 check        # C and C3 test suites against the C3 release build
 make -C c3 check-safe   # ...against the safe build (bounds checks on)
+make -C c3 tools        # build/release/c3/: bvtool and the manual CLIs
 make -C c3 compare      # C and C3 libraries must give identical output
 make -C c3 abi          # the .so must export exactly exports.txt
 ```
@@ -44,6 +45,40 @@ constants and structs of the C headers; `bvcommon_h.c3` also declares the
 libc/libm functions used, which are called directly so results stay
 bit-exact. Each codec's `common.c3` aliases the shared names so they can be
 used unqualified.
+
+## Tests
+
+`make check` runs two test suites:
+
+- The C test suite in `tests/`, unchanged, linked against the C3 library
+  through its C ABI, and `tests/bvtool_tests.sh` with the C `bvtool`.
+- The C3 tests in `test/`, built with the library sources, and
+  `tests/bvtool_tests.sh` again with the C3 `bvtool`.
+
+| C3                                     | From (`tests/`)                          |
+|----------------------------------------|------------------------------------------|
+| `test_api.c3`, `test_vectors.c3`       | `test_broadvoice.c`                      |
+| `test_capi.c3`                         | the C ABI shims (`capi.c3`)              |
+| `test_bitstream.c3`, `test_filters.c3` | `test_bitstream.c`, `test_filters.c`     |
+| `test_faults.c3`, `test_lspquan.c3`    | `test_faults.c`, `test_lspquan.c`        |
+| `test_tables.c3`                       | `test_interpose.c`                       |
+| `bvtool.c3`                            | `bvtool.c`                               |
+| `broadvoice_tests.c3`                  | `broadvoice_tests.c`                     |
+| `bv_tests.c3`                          | `bv16_tests.c`, `bv32_tests.c` (`-D BV32`) |
+| `bvtest.c3`, `g192.c3`                 | shared helpers, `g192_bit_stream.c`      |
+
+The unit tests use C3's `@test` functions and the native API. Tests of
+internal functions are declared in the module they test
+(`broadvoice::bv16` etc.), so they can call its `@private` functions.
+`test_tables.c3` changes the exported `bv16_pp9cb`/`bv32_pp9cb` tables
+directly instead of interposing a shared library. The vector tests read
+`$BROADVOICE_TEST_DATA_DIR` (set by the Makefile) and report on stderr that
+they are skipped if the vectors are missing.
+
+The C3 `bvtool` takes the same options and writes the same files as the C
+one, and `make compare` checks it against the C `bvtool` too.
+`broadvoice_tests` reports the time spent in the codec in nanoseconds
+(the C version counts TSC cycles).
 
 ## C3 API and C shim
 
