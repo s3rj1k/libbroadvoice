@@ -64,7 +64,7 @@ make check      # the C test suite against the release build
 make check-debug  # ...against the debug build (overflow checks on)
 make compare    # output must be byte-identical to the C library's
 make abi        # the .so must export exactly the C library's symbols
-cargo test --release  # the Rust unit tests of the rewritten modules
+make test       # the Rust tests
 make fetch-test-data  # the Broadcom reference vectors (into ../test-data)
 ```
 
@@ -76,8 +76,34 @@ docker build -t bv-rust -f tools/Dockerfile tools
 docker run --rm -v "$PWD/..":/src -w /src/rust bv-rust make check
 ```
 
+## Rust API
+
+The crate's Rust API is `broadvoice::bv16` and `broadvoice::bv32`, each
+with an `Encoder` and a `Decoder` (a boxed codec state) and the frame
+constants; everything else is internal:
+
+```rust
+use broadvoice::bv16::{Decoder, Encoder, FRAME_LEN};
+
+let mut encoder = Encoder::new();
+let mut decoder = Decoder::new();
+let packet = encoder.encode_frame(&[0i16; FRAME_LEN]); // [u8; FRAME_BYTES]
+let samples = decoder.decode_frame(&packet);           // [i16; FRAME_LEN]
+let concealed = decoder.conceal_frame();               // for a lost packet
+```
+
+`encode`/`decode` take whole streams of frames, and `reset` starts a new
+stream. A Rust program can use the crate as a dependency (an `rlib`); the
+C ABI exports are in the same library but need no `unsafe` from Rust.
+
 ## What is checked
 
+- `make test`: the Rust tests. The unit tests of the internal modules
+  (including the state layouts against the C header), the codecs through
+  the Rust API (round trip quality, stream and frame calls agreeing,
+  `reset`, concealment fading out over a long loss, silence), and the
+  Broadcom reference vectors through the Rust API (`tests/vectors.rs`,
+  which skips them with a note when `TEST_DATA_DIR` has none).
 - `make check`: the C test suite, built from `../tests` unchanged:
   `test_broadvoice` (99 Criterion tests: API, behaviour, robustness, the
   internal functions, the Broadcom reference vectors), `test_interpose`
@@ -104,6 +130,6 @@ fallbacks (old coefficients when Levinson or a2lsp fail), so it does too.
    leaf functions first.
 2. Done: the codec states and the codec loops as safe Rust types, with a
    thin C ABI layer.
-3. A Rust API next to the C one (the state types' methods, documented and
-   made public as a crate API), and Rust tests of the codecs themselves.
+3. Done: a Rust API next to the C one (`bv16`, `bv32`), with Rust tests of
+   the codecs and the reference vectors through it.
 4. Building the packages from the crate instead of the C library.

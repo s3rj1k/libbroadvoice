@@ -6,6 +6,8 @@
 # the original C test suite (../tests), unchanged, against it.
 #
 #   make            build the release libraries and headers (build/)
+#   make test       run the Rust tests (unit tests, the Rust API, and the
+#                   reference vectors through it)
 #   make check      run the C test suite against the release build
 #   make check-debug  ...against the debug build (overflow checks and debug
 #                   assertions on)
@@ -112,6 +114,9 @@ check-%: $(OUT)/%/test_broadvoice $(OUT)/%/test_interpose $(OUT)/%/bvtool
 
 check: check-release
 
+test:
+	TEST_DATA_DIR=$(TEST_DATA_DIR) $(CARGO) test --release
+
 # --------------------------------------------------------------------------
 # Equivalence with the C library, and the ABI
 # --------------------------------------------------------------------------
@@ -154,5 +159,5 @@ clean:
 
 # check-release and check-debug come from the check-% pattern rule, which
 # make does not apply to .PHONY targets.
-.PHONY: all lib lib-debug headers check compare abi fetch-test-data clean
+.PHONY: all lib lib-debug headers test check compare abi fetch-test-data clean
 .SECONDARY:

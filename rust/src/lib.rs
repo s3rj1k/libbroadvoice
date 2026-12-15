@@ -7,13 +7,18 @@
 //! C library's names and signatures, so the crate builds into a
 //! libbroadvoice with the same C ABI, tested with the original C test suite
 //! (see README.md). The tables are still c2rust's output: read-only data.
+//!
+//! The Rust API is [`bv16`] and [`bv32`]: an `Encoder` and a `Decoder` for
+//! each codec. The rest of the crate is internal.
 
+pub mod bv16;
+pub mod bv32;
+
+mod bitpack16;
+mod bitpack32;
+mod bitstream;
 mod ffi;
-
-pub mod bitpack16;
-pub mod bitpack32;
-pub mod bitstream;
-pub mod floating {
+mod floating {
     pub mod bv16 {
         pub mod bv16cnst;
         pub mod bv16coarse_pitch;
