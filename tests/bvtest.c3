@@ -236,7 +236,7 @@ fn void make_voiced_sweep(short[] amp, int sample_rate, double f0_start, double 
 
 // ---- Files ----------------------------------------------------------------
 
-const String DEFAULT_TEST_DATA_DIR = "../test-data/broadcom/floating";
+const String DEFAULT_TEST_DATA_DIR = "test-data/broadcom/floating";
 
 <*
  Path of a Broadcom reference vector, in the temporary allocator. The

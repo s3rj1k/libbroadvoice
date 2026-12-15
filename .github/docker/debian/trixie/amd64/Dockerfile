@@ -44,9 +44,9 @@ RUN apt-get -q update \
 
 RUN update-ca-certificates --fresh
 
-# c3c, the compiler of the library (c3/), built from source: not in Debian,
+# c3c, the compiler of the library, built from source: not in Debian,
 # and no Linux arm64 release binary. Before "COPY ." so the layer is cached.
-COPY c3/tools/build-c3c.sh /tmp/build-c3c.sh
+COPY tools/build-c3c.sh /tmp/build-c3c.sh
 RUN /bin/sh /tmp/build-c3c.sh /opt/c3c && rm /tmp/build-c3c.sh
 
 RUN echo "export CODENAME=${CODENAME}" | tee ~/.env \

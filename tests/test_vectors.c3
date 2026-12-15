@@ -17,7 +17,7 @@
 // Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
 // The reference vectors are not part of the source tree: fetch them with
-// "make -C c3 fetch-test-data". The directory may be set with the
+// "make fetch-test-data". The directory may be set with the
 // BROADVOICE_TEST_DATA_DIR environment variable. When they are missing the
 // conformance tests say so and pass.
 module bvtest;
@@ -136,7 +136,7 @@ fn void check_vector(CodecKind kind, bool encode, String input, String reference
     File? in = file::open(in_path, "rb");
     if (catch in)
     {
-        io::eprintfn("%s: skipped, reference vectors not found (%s); run \"make -C c3 fetch-test-data\"", input, in_path);
+        io::eprintfn("%s: skipped, reference vectors not found (%s); run \"make fetch-test-data\"", input, in_path);
         return;
     }
     defer (void)in.close();

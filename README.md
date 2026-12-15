@@ -1,10 +1,27 @@
-# libbroadvoice in C3
+# broadvoice - a library for the BroadVoice 16 and 32 codecs
 
-The BroadVoice 16/32 codec library, written in [C3](https://c3-lang.org).
-It was ported from the original C library, which it replaces: it exports the
-same public C API and ABI, uses the same struct layouts, installs the same
-C headers (now generated from the C3 sources), and produces
-byte-identical output. C programs build and link against it as before.
+The BroadVoice 16 speech codec is a 16kbps codec for narrowband (3.5kHz) speech.
+
+The BroadVoice 32 speech codec is a 32kbps codec for wideband (7kHz) speech.
+
+These codecs were developed by Broadcom, and are currently deployed in some popular
+VoIP phones. Broadcom have provided reference source code, under the LGPL 2.1
+licence. However, this code is not in a suitable form for easy integration with
+VoIP applications, and has a number of portability issues.
+
+This library is based on the Broadcom reference code, but has been heavily modified
+so that it builds into a proper library, with a clean usable interface, on a
+range of platforms.
+
+Steve Underwood <steveu@coppice.org>
+
+## C3
+
+The library is now written in [C3](https://c3-lang.org). It was ported from
+the original C library, which it replaces: it exports the same public C API
+and ABI, uses the same struct layouts, installs the same C headers (now
+generated from the C3 sources), and produces byte-identical output. C
+programs build and link against it as before.
 
 Supported: 64-bit Linux (amd64, arm64). c3c has no 32-bit ARM target.
 
@@ -18,33 +35,60 @@ Supported: 64-bit Linux (amd64, arm64). c3c has no 32-bit ARM target.
   both architectures). Put `c3c` on `PATH`, or pass `C3C=/path/to/c3c`.
 - A C compiler (c3c links with it, and for the C ABI test).
 - The Broadcom reference vectors for the conformance tests:
-  `make -C c3 fetch-test-data`. Without them those tests are skipped.
+  `make fetch-test-data`. Without them those tests are skipped.
 
-## Usage
+## Building
 
 ```sh
-make -C c3              # build/release/libbroadvoice.{a,so}, build/include/
-make -C c3 install      # PREFIX=/usr/local; also LIBDIR, INCLUDEDIR, DESTDIR
-make -C c3 check        # C and C3 test suites against the release build
-make -C c3 check-safe   # ...against the safe build (bounds checks on)
-make -C c3 tools        # build/release/c3/: bvtool and the manual CLIs
-make -C c3 compare      # output must match the C library's (reference.sha256)
-make -C c3 abi          # the .so must export exactly exports.txt, and the
-                        # public and private C headers must match the library
+make                # build/release/libbroadvoice.{a,so}, build/include/
+make install        # PREFIX=/usr/local; also LIBDIR, INCLUDEDIR, DESTDIR
+make check          # the tests against the release build
+make check-safe     # ...against the safe build (bounds checks on)
+make tools          # build/release/bin/: bvtool and the manual CLIs
+make compare        # output must match the C library's (reference.sha256)
+make abi            # the .so must export exactly exports.txt, and the
+                    # generated C headers must match the library
+make fetch-test-data  # download the Broadcom reference vectors
 ```
 
 `make install` installs what the C library's install did:
 `libbroadvoice.so.0.0.1` with the SONAME `libbroadvoice.so.0` and its
-symlinks, `libbroadvoice.a`, the public headers and `broadvoice.pc`.
-`broadvoice.h` is generated from `src/broadvoice.h.in` as `configure` did
-on 64-bit Linux, the API and state struct headers from the C3 sources (see
-"C headers"), and `broadvoice/version.h` takes its date from
+symlinks, `libbroadvoice.a`, the C headers and `broadvoice.pc`. The headers
+are generated (see "C headers"); `broadvoice/version.h` takes its date from
 `SOURCE_DATE_EPOCH` when set. The version numbers are set in the Makefile.
 
-The Debian packages (`debian/`) build with this Makefile; the Dockerfiles in
-`.github/docker` run `tools/build-c3c.sh` first.
+## Debian packages
+
+CI builds the .deb packages with the Dockerfiles in `.github/docker`, one
+per Debian release and architecture: `debian/{trixie,bookworm}/{amd64,arm64v8}`.
+Each one builds c3c from source (`tools/build-c3c.sh`), runs the tests and
+leaves only the packages in its final image. To build them the same way,
+from the top of the tree:
+
+```sh
+docker buildx build --platform linux/amd64 \
+    -f .github/docker/debian/trixie/amd64/Dockerfile \
+    --output type=local,dest=out .
+```
+
+For arm64v8 use `--platform linux/arm64` with its Dockerfile.
+
+The packages (`libbroadvoice1`, `libbroadvoice-dev`) and the `.changes`
+file end up in `out/`. Pass `--build-arg BUILD_NUMBER=... --build-arg
+GIT_SHA=...` to set the version suffix (default 42 and 0000000000).
+Building arm64 on an amd64 host needs QEMU emulation (binfmt) and is much
+slower.
 
 ## Layout
+
+| Path            | Contents                                                  |
+|-----------------|-----------------------------------------------------------|
+| `src/`          | the library (C3)                                          |
+| `tests/`        | the C3 tests and tools, `bvtool_tests.sh`, `test_capi.c`  |
+| `tools/`        | header generator and checks, `compare.sh`, `build-c3c.sh` |
+| `exports.txt`   | the C symbols the shared library exports                  |
+| `debian/`       | Debian packaging (builds with the Makefile)               |
+| `test-data/`    | where `make fetch-test-data` puts the reference vectors   |
 
 | Directory     | Module             | Ported from (C library)               |
 |---------------|--------------------|---------------------------------------|
@@ -70,8 +114,8 @@ The library is written as C3, and a thin C layer on top keeps the C ABI:
 - Internal functions take slices with `@require` contracts on their lengths,
   and are `@private` to their module. Tables are module constants
   (`CCCB`, `LSPECB1`, ...).
-- `*/capi.c3` is the only code with C names: the 22 public functions, which
-  convert pointer + length into slices and call the methods, and the
+- `src/*/capi.c3` is the only code with C names: the 22 public functions,
+  which convert pointer + length into slices and call the methods, and the
   internal functions the C library also exported (`gaindec`, `bv32_lspquan`,
   the common filters, the bitstream functions, ...), kept for ABI
   compatibility. `bv16_pp9cb` and `bv32_pp9cb` stay exported mutable
@@ -82,15 +126,23 @@ The library is written as C3, and a thin C layer on top keeps the C ABI:
 
 ## C headers
 
-`tools/gen_headers.c3` writes the C headers from the C3 declarations, using
-compile-time reflection, so they cannot drift from the library. It is built
-with the library sources by `make headers` and writes
-`build/include/broadvoice/broadvoice.h` (the public API, with the state
-structs opaque) and `build/include/broadvoice/private/broadvoice.h` (the
-state structs, for C callers that allocate them). The prototypes come from
-the C3 functions' signatures and `@export` names, the structs from their
+All the installed C headers are written by `tools/gen_headers.c3`, which
+`make headers` builds with the library sources, into `build/include/`:
+
+| Header                            | Contents                                         |
+|-----------------------------------|--------------------------------------------------|
+| `broadvoice.h`                    | what C programs include: system headers and the two below |
+| `broadvoice/broadvoice.h`         | the public API, with the state structs opaque    |
+| `broadvoice/private/broadvoice.h` | the state structs, for C callers that allocate them (`BROADVOICE_EXPOSE_INTERNAL_STRUCTURES`) |
+| `broadvoice/bounds.h`             | the bounds and nullability annotation macros     |
+| `broadvoice/version.h`            | the build date and time                          |
+
+The API and struct headers come from compile-time reflection of the C3
+declarations, so they cannot drift from the library: the prototypes from
+the functions' signatures and `@export` names, the structs from their
 members, sizes and offsets. Only the lists of functions, structs and macros
-to declare are written in the generator.
+to declare are written in the generator, with the fixed text of the other
+headers.
 
 What C3 does not express is given by `@tag` attributes on the declarations,
 which change no code:
@@ -123,10 +175,6 @@ BV_DECLARE(int) bv16_encode(bv16_encode_state_t *s,
                             int len);
 ```
 
-`src/broadvoice.h.in` (the umbrella header), `src/broadvoice/bounds.h` (the
-annotation macros) and `src/broadvoice/version.h.in` hold no declarations
-and stay as files.
-
 `make abi` checks the generated headers:
 
 - `tools/header_check.c` includes the public header and the header c3c
@@ -138,24 +186,24 @@ and stay as files.
   the private header's structs with the C3 sizes and offsets, and that each
   `c_len` expression equals the array's length, so a wrong tag fails.
 
-`*/layout.c3` holds the original C library's layout as compile-time checks
-in C3 (generated from its headers when it existed), so a struct change that
-would break C callers fails to compile.
+`src/*/layout.c3` holds the original C library's layout as compile-time
+checks in C3 (generated from its headers when it existed), so a struct
+change that would break C callers fails to compile.
 
 ## Tests
 
-`make check` runs:
+`make check` runs, from `tests/`:
 
-- `tests/test_capi.c`, the only C test: the proof that the C ABI works. It
-  is built from the public headers and linked against the shared library,
+- `test_capi.c`, the only C test: the proof that the C ABI works. It is
+  built from the generated headers and linked against the shared library,
   as C users are, and calls all 22 public functions. For BV16 and BV32 it
   encodes and decodes a fixed signal (four frames per call, then a
   concealed frame) with the state from `init(NULL)`, `*_new()` and
   `init()` on storage allocated with the private header's struct, and
   requires the same output from all three, with the hashes the original C
   library gave. It needs no test framework and no test data.
-- The C3 unit tests in `test/`, built with the library sources.
-- `tests/bvtool_tests.sh` with the C3 `bvtool` (`test/bvtool.c3`).
+- The C3 unit tests (`test_*.c3`), built with the library sources.
+- `bvtool_tests.sh` with the C3 `bvtool` (`bvtool.c3`).
 
 The C3 tests were ported from the C library's tests, which were removed with
 it:

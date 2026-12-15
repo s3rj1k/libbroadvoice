@@ -1,13 +1,13 @@
 #!/usr/bin/make -f
 # -*- makefile -*-
 
-# The library is written in C3 (c3/): building needs c3c, which is not in
+# The library is written in C3: building needs c3c, which is not in
 # Debian. The package build (.github/docker) installs it with
-# c3/tools/build-c3c.sh first.
+# tools/build-c3c.sh first.
 
 export DH_VERBOSE=1
 
-# debuild resets PATH: add the directory c3/tools/build-c3c.sh installs to
+# debuild resets PATH: add the directory tools/build-c3c.sh installs to
 export PATH := /opt/c3c:$(PATH)
 
 %:
@@ -16,18 +16,18 @@ export PATH := /opt/c3c:$(PATH)
 override_dh_auto_configure:
 
 override_dh_auto_build:
-	$(MAKE) -C c3 lib headers
+	$(MAKE) lib headers
 
-# The C and C3 test suites (c3/Makefile "check"), unless tests are disabled
+# The tests (Makefile "check"), unless tests are disabled
 # with DEB_BUILD_OPTIONS/DEB_BUILD_PROFILES=nocheck. The Broadcom reference
 # vector tests are skipped when test-data/ has not been fetched.
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS) $(DEB_BUILD_PROFILES)))
-	$(MAKE) -C c3 check
+	$(MAKE) check
 endif
 
 override_dh_auto_install:
-	$(MAKE) -C c3 install DESTDIR=$(CURDIR)/debian/tmp PREFIX=/usr
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/tmp PREFIX=/usr
 
 override_dh_auto_clean:
-	$(MAKE) -C c3 clean
+	$(MAKE) clean

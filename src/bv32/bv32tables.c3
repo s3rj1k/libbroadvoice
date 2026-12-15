@@ -27,7 +27,7 @@ module broadvoice::bv32;
  */
 
 // Codec tables. bv32_pp9cb stays an exported mutable global under its C name,
-// as in the C library (ABI compatibility); test/test_tables.c3 changes it.
+// as in the C library (ABI compatibility); tests/test_tables.c3 changes it.
 
 const Float[*] LGCLIMIT =
 {

@@ -2,4 +2,5 @@
 \#*
 /test-data/broadcom/
 /test-data/local/
-/c3/build/
+/build/
+/out/

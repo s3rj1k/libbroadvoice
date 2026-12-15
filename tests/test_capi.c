@@ -20,10 +20,11 @@
 /*! \file */
 
 /*
- * The library is written in C3 and tested in C3 (c3/test). This program
- * checks only what a C caller relies on: built from the public headers and
- * linked against the shared library, as C users are, it calls all 22 public
- * functions and requires the results of the original C library.
+ * The library is written in C3 and tested in C3 (the .c3 files in tests/).
+ * This program checks only what a C caller relies on: built from the public
+ * headers and linked against the shared library, as C users are, it calls
+ * all 22 public functions and requires the results of the original C
+ * library.
  *
  * For BV16 and BV32, a fixed signal (integer arithmetic only) is encoded and
  * decoded four frames per call, then one frame is concealed with fillin.

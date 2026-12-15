@@ -26,7 +26,7 @@ module bv_tests;
 import std::io, libc;
 import bvtest, g192;
 
-const CodecKind KIND = $feature(BV32) ??? CodecKind.BV32 : CodecKind.BV16;
+const CodecKind KIND = $feat(BV32) ??? CodecKind.BV32 : CodecKind.BV16;
 
 fn void usage(String name) @noreturn
 {

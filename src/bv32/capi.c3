@@ -1,7 +1,7 @@
 // C ABI: the public API, plus the internal functions the C library also
 // exported, with the C library's signatures. tools/gen_headers.c3 writes the
 // public C header from the public API here; the @tag("c_...") attributes
-// give what C3 cannot express (see c3/README.md, "C headers").
+// give what C3 cannot express (see README.md, "C headers").
 module broadvoice::bv32;
 
 // ---- Public API (broadvoice/broadvoice.h) --------------------------------
