@@ -2,8 +2,8 @@
 //! concealment.
 
 use super::bv32cnst::{
-    ATTNFACPLCG, ATTNPLCG, FECNSF, FRSZ, HOLDPLCG, LTMOFF, PEAPFC, PEAZFC, SCPLCGMAX, SCPLCGMIN,
-    SCPLCG_A, SCPLCG_B, SFRSZ,
+    ATTNFACPLCG, ATTNPLCG, FECNSF, FRSZ, HOLDPLCG, LTMOFF, PEAPFC, PEAZFC, SCPLCG_A, SCPLCG_B,
+    SCPLCGMAX, SCPLCGMIN, SFRSZ,
 };
 use super::bv32decoder::Bv32DecodeState;
 use super::bv32gaindec::gainplc;
@@ -104,7 +104,7 @@ impl Bv32DecodeState {
 ///
 /// `s` must point to an initialized state and `amp` be valid for FRSZ
 /// samples.
-#[export_name = "bv32_fillin"]
+#[unsafe(export_name = "bv32_fillin")]
 pub unsafe extern "C" fn c_fillin(s: *mut Bv32DecodeState, amp: *mut i16, _len: c_int) -> c_int {
-    (*s).fillin(slice_mut(amp, FRSZ as c_int)) as c_int
+    unsafe { (*s).fillin(slice_mut(amp, FRSZ as c_int)) as c_int }
 }

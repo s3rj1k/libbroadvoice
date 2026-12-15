@@ -30,8 +30,10 @@ pub fn stblchck(x: &[Float]) -> bool {
 /// # Safety
 ///
 /// `x` must be valid for `vdim` elements, and at least one.
-#[export_name = "stblchck"]
+#[unsafe(export_name = "stblchck")]
 pub unsafe extern "C" fn c_stblchck(x: *mut Float, vdim: c_int) -> c_int {
-    // The C function reads x[0] whatever vdim is
-    stblchck(slice(x, vdim.max(1))) as c_int
+    unsafe {
+        // The C function reads x[0] whatever vdim is
+        stblchck(slice(x, vdim.max(1))) as c_int
+    }
 }

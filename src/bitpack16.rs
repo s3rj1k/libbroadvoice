@@ -73,9 +73,9 @@ pub fn bitunpack(packed: &[u8]) -> Bv16BitStream {
 ///
 /// `packed` must be valid for FRAME_BYTES bytes, `bs` point to a valid
 /// struct.
-#[export_name = "bv16_bitpack"]
+#[unsafe(export_name = "bv16_bitpack")]
 pub unsafe extern "C" fn c_bitpack(packed: *mut u8, bs: *mut Bv16BitStream) -> c_int {
-    bitpack(slice_mut(packed, FRAME_BYTES as c_int), &*bs) as c_int
+    unsafe { bitpack(slice_mut(packed, FRAME_BYTES as c_int), &*bs) as c_int }
 }
 
 /// The C library's `bv16_bitunpack`.
@@ -84,9 +84,11 @@ pub unsafe extern "C" fn c_bitpack(packed: *mut u8, bs: *mut Bv16BitStream) -> c
 ///
 /// `packed` must be valid for FRAME_BYTES bytes, `bs` point to a
 /// writable struct.
-#[export_name = "bv16_bitunpack"]
+#[unsafe(export_name = "bv16_bitunpack")]
 pub unsafe extern "C" fn c_bitunpack(packed: *const u8, bs: *mut Bv16BitStream) {
-    *bs = bitunpack(slice(packed, FRAME_BYTES as c_int));
+    unsafe {
+        *bs = bitunpack(slice(packed, FRAME_BYTES as c_int));
+    }
 }
 
 #[cfg(test)]

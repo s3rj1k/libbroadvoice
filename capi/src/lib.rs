@@ -15,7 +15,7 @@ mod rt {
     use core::panic::PanicInfo;
 
     #[link(name = "c")]
-    extern "C" {
+    unsafe extern "C" {
         fn abort() -> !;
         fn malloc(size: usize) -> *mut c_void;
         fn free(p: *mut c_void);
@@ -41,19 +41,23 @@ mod rt {
     // the layout, and goes back to free.
     unsafe impl GlobalAlloc for Malloc {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            if layout.align() <= MALLOC_ALIGN {
-                malloc(layout.size()).cast()
-            } else {
-                let mut p = core::ptr::null_mut();
-                if posix_memalign(&mut p, layout.align(), layout.size()) != 0 {
-                    return core::ptr::null_mut();
+            unsafe {
+                if layout.align() <= MALLOC_ALIGN {
+                    malloc(layout.size()).cast()
+                } else {
+                    let mut p = core::ptr::null_mut();
+                    if posix_memalign(&mut p, layout.align(), layout.size()) != 0 {
+                        return core::ptr::null_mut();
+                    }
+                    p.cast()
                 }
-                p.cast()
             }
         }
 
         unsafe fn dealloc(&self, p: *mut u8, _layout: Layout) {
-            free(p.cast());
+            unsafe {
+                free(p.cast());
+            }
         }
     }
 

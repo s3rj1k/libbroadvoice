@@ -4,7 +4,7 @@
 use core::ffi::{c_char, c_int};
 
 #[link(name = "c")]
-extern "C" {
+unsafe extern "C" {
     /// libc's printf: the library's warnings go to stdout as in C
     pub(crate) fn printf(format: *const c_char, ...) -> c_int;
     /// libc's allocator: the codec states are allocated and freed as in C,
@@ -21,10 +21,12 @@ extern "C" {
 /// If `len > 0` and `p` is not null, `p` must point to `len` initialized
 /// elements, valid and not written through another pointer for `'a`.
 pub(crate) unsafe fn slice<'a, T>(p: *const T, len: c_int) -> &'a [T] {
-    if p.is_null() || len <= 0 {
-        &[]
-    } else {
-        core::slice::from_raw_parts(p, len as usize)
+    unsafe {
+        if p.is_null() || len <= 0 {
+            &[]
+        } else {
+            core::slice::from_raw_parts(p, len as usize)
+        }
     }
 }
 
@@ -36,10 +38,12 @@ pub(crate) unsafe fn slice<'a, T>(p: *const T, len: c_int) -> &'a [T] {
 /// If `len > 0` and `p` is not null, `p` must point to `len` initialized
 /// elements, valid and not accessed through another pointer for `'a`.
 pub(crate) unsafe fn slice_mut<'a, T>(p: *mut T, len: c_int) -> &'a mut [T] {
-    if p.is_null() || len <= 0 {
-        &mut []
-    } else {
-        core::slice::from_raw_parts_mut(p, len as usize)
+    unsafe {
+        if p.is_null() || len <= 0 {
+            &mut []
+        } else {
+            core::slice::from_raw_parts_mut(p, len as usize)
+        }
     }
 }
 

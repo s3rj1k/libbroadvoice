@@ -53,7 +53,7 @@ pub fn estlevel(lg: Float, l: &mut Level) -> Float {
 /// # Safety
 ///
 /// All the pointers must be valid.
-#[export_name = "bv32_estlevel"]
+#[unsafe(export_name = "bv32_estlevel")]
 pub unsafe extern "C" fn c_estlevel(
     lg: Float,
     level: *mut Float,
@@ -62,14 +62,16 @@ pub unsafe extern "C" fn c_estlevel(
     lmean: *mut Float,
     x1: *mut Float,
 ) -> Float {
-    let mut l = Level {
-        level: *level,
-        lmax: *lmax,
-        lmin: *lmin,
-        lmean: *lmean,
-        x1: *x1,
-    };
-    let lth = estlevel(lg, &mut l);
-    (*level, *lmax, *lmin, *lmean, *x1) = (l.level, l.lmax, l.lmin, l.lmean, l.x1);
-    lth
+    unsafe {
+        let mut l = Level {
+            level: *level,
+            lmax: *lmax,
+            lmin: *lmin,
+            lmean: *lmean,
+            x1: *x1,
+        };
+        let lth = estlevel(lg, &mut l);
+        (*level, *lmax, *lmin, *lmean, *x1) = (l.level, l.lmax, l.lmin, l.lmean, l.x1);
+        lth
+    }
 }

@@ -633,11 +633,7 @@ fn cmd_compare(o: &Options, a_path: &str, b_path: &str) -> i32 {
             println!("result: {result}");
         }
     }
-    if ok {
-        0
-    } else {
-        1
-    }
+    if ok { 0 } else { 1 }
 }
 
 /*- Main -------------------------------------------------------------------*/

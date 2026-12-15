@@ -76,9 +76,9 @@ pub fn pitchtapquan(x: &[Float], pp: usize, b: &mut [Float]) -> usize {
 ///
 /// `x` must be valid for LX elements, `b` for 3; `pp` from MINPP to
 /// MAXPP - 1.
-#[export_name = "bv32_pitchtapquan"]
+#[unsafe(export_name = "bv32_pitchtapquan")]
 pub unsafe extern "C" fn c_pitchtapquan(x: *mut Float, pp: c_int, b: *mut Float) -> c_int {
-    pitchtapquan(slice(x, LX as c_int), pp as usize, slice_mut(b, 3)) as c_int
+    unsafe { pitchtapquan(slice(x, LX as c_int), pp as usize, slice_mut(b, 3)) as c_int }
 }
 
 #[cfg(test)]

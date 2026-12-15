@@ -119,7 +119,7 @@ pub fn gainplc(e: Float, lgeqm: &mut [Float], lgqm: &mut [Float]) {
 ///
 /// `lgpm` must be valid for LGPORDER elements, `prevlg` for 2, the others
 /// for one; `gidx` a codebook index.
-#[export_name = "gaindec"]
+#[unsafe(export_name = "gaindec")]
 pub unsafe extern "C" fn c_gaindec(
     lgq: *mut Float,
     gidx: i16,
@@ -129,16 +129,18 @@ pub unsafe extern "C" fn c_gaindec(
     nggalgc: *mut i16,
     lg_el: *mut Float,
 ) -> Float {
-    let g = gaindec(
-        gidx as usize,
-        slice_mut(lgpm, LGPORDER as i32),
-        slice_mut(prevlg, 2),
-        level,
-        &mut *nggalgc,
-    );
-    *lgq = g.lgq;
-    *lg_el = g.lg_el;
-    g.gain
+    unsafe {
+        let g = gaindec(
+            gidx as usize,
+            slice_mut(lgpm, LGPORDER as i32),
+            slice_mut(prevlg, 2),
+            level,
+            &mut *nggalgc,
+        );
+        *lgq = g.lgq;
+        *lg_el = g.lg_el;
+        g.gain
+    }
 }
 
 /// The C library's `gaindec_fe`.
@@ -146,9 +148,9 @@ pub unsafe extern "C" fn c_gaindec(
 /// # Safety
 ///
 /// `lgpm` must be valid for LGPORDER elements.
-#[export_name = "gaindec_fe"]
+#[unsafe(export_name = "gaindec_fe")]
 pub unsafe extern "C" fn c_gaindec_fe(lgq_last: Float, lgpm: *mut Float) -> Float {
-    gaindec_fe(lgq_last, slice_mut(lgpm, LGPORDER as i32))
+    unsafe { gaindec_fe(lgq_last, slice_mut(lgpm, LGPORDER as i32)) }
 }
 
 /// The C library's `gainplc`.
@@ -156,9 +158,11 @@ pub unsafe extern "C" fn c_gaindec_fe(lgq_last: Float, lgpm: *mut Float) -> Floa
 /// # Safety
 ///
 /// `lgeqm` must be valid for GPO elements, `lgqm` for 2.
-#[export_name = "gainplc"]
+#[unsafe(export_name = "gainplc")]
 pub unsafe extern "C" fn c_gainplc(e: Float, lgeqm: *mut Float, lgqm: *mut Float) {
-    gainplc(e, slice_mut(lgeqm, GPO as i32), slice_mut(lgqm, 2));
+    unsafe {
+        gainplc(e, slice_mut(lgeqm, GPO as i32), slice_mut(lgqm, 2));
+    }
 }
 
 #[cfg(test)]

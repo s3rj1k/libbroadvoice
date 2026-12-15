@@ -90,20 +90,22 @@ pub fn lspplc(lspq: &[Float], lsppm: &mut [Float]) {
 ///
 /// `lspq` and `lspq_last` must be valid for LPCO elements, `lspidx` for 2
 /// and `lsppm` for LPCO * LSPPORDER.
-#[export_name = "lspdec"]
+#[unsafe(export_name = "lspdec")]
 pub unsafe extern "C" fn c_lspdec(
     lspq: *mut Float,
     lspidx: *mut i16,
     lsppm: *mut Float,
     lspq_last: *mut Float,
 ) {
-    let n = LPCO as c_int;
-    lspdec(
-        slice_mut(lspq, n),
-        slice_mut(lspidx, 2),
-        slice_mut(lsppm, n * LSPPORDER as c_int),
-        slice(lspq_last, n),
-    );
+    unsafe {
+        let n = LPCO as c_int;
+        lspdec(
+            slice_mut(lspq, n),
+            slice_mut(lspidx, 2),
+            slice_mut(lsppm, n * LSPPORDER as c_int),
+            slice(lspq_last, n),
+        );
+    }
 }
 
 /// The C library's `vqdec`.
@@ -112,7 +114,7 @@ pub unsafe extern "C" fn c_lspdec(
 ///
 /// `xq` must be valid for `vdim` elements and `cb` for `(idx + 1) * vdim`
 /// (`cbsz` is not used, as in C).
-#[export_name = "vqdec"]
+#[unsafe(export_name = "vqdec")]
 pub unsafe extern "C" fn c_vqdec(
     xq: *mut Float,
     idx: i16,
@@ -120,12 +122,14 @@ pub unsafe extern "C" fn c_vqdec(
     vdim: c_int,
     _cbsz: c_int,
 ) {
-    vqdec(
-        slice_mut(xq, vdim),
-        idx,
-        slice(cb, (c_int::from(idx) + 1) * vdim),
-        vdim as usize,
-    );
+    unsafe {
+        vqdec(
+            slice_mut(xq, vdim),
+            idx,
+            slice(cb, (c_int::from(idx) + 1) * vdim),
+            vdim as usize,
+        );
+    }
 }
 
 /// The C library's `lspplc`.
@@ -133,10 +137,12 @@ pub unsafe extern "C" fn c_vqdec(
 /// # Safety
 ///
 /// `lspq` must be valid for LPCO elements, `lsppm` for LPCO * LSPPORDER.
-#[export_name = "lspplc"]
+#[unsafe(export_name = "lspplc")]
 pub unsafe extern "C" fn c_lspplc(lspq: *mut Float, lsppm: *mut Float) {
-    let n = LPCO as c_int;
-    lspplc(slice(lspq, n), slice_mut(lsppm, n * LSPPORDER as c_int));
+    unsafe {
+        let n = LPCO as c_int;
+        lspplc(slice(lspq, n), slice_mut(lsppm, n * LSPPORDER as c_int));
+    }
 }
 
 #[cfg(test)]

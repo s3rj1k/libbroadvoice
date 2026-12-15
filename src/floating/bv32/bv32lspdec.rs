@@ -71,20 +71,22 @@ pub fn lspplc(lspq: &[Float], lsppm: &mut [Float]) {
 ///
 /// `lspq` and `lspq_last` must be valid for LPCO elements, `lspidx` for 3
 /// and `lsppm` for LPCO * LSPPORDER.
-#[export_name = "bv32_lspdec"]
+#[unsafe(export_name = "bv32_lspdec")]
 pub unsafe extern "C" fn c_lspdec(
     lspq: *mut Float,
     lspidx: *mut i16,
     lsppm: *mut Float,
     lspq_last: *mut Float,
 ) {
-    let n = LPCO as c_int;
-    lspdec(
-        slice_mut(lspq, n),
-        slice(lspidx, 3),
-        slice_mut(lsppm, n * LSPPORDER as c_int),
-        slice(lspq_last, n),
-    );
+    unsafe {
+        let n = LPCO as c_int;
+        lspdec(
+            slice_mut(lspq, n),
+            slice(lspidx, 3),
+            slice_mut(lsppm, n * LSPPORDER as c_int),
+            slice(lspq_last, n),
+        );
+    }
 }
 
 /// The C library's `bv32_lspplc`.
@@ -92,10 +94,12 @@ pub unsafe extern "C" fn c_lspdec(
 /// # Safety
 ///
 /// `lspq` must be valid for LPCO elements, `lsppm` for LPCO * LSPPORDER.
-#[export_name = "bv32_lspplc"]
+#[unsafe(export_name = "bv32_lspplc")]
 pub unsafe extern "C" fn c_lspplc(lspq: *mut Float, lsppm: *mut Float) {
-    let n = LPCO as c_int;
-    lspplc(slice(lspq, n), slice_mut(lsppm, n * LSPPORDER as c_int));
+    unsafe {
+        let n = LPCO as c_int;
+        lspplc(slice(lspq, n), slice_mut(lsppm, n * LSPPORDER as c_int));
+    }
 }
 
 #[cfg(test)]

@@ -57,7 +57,7 @@ pub fn apfilter_in_place(a: &[Float], xy: &mut [Float], mem: &mut [Float], updat
 ///
 /// `a` must be valid for `m + 1` elements, `mem` for `m`, `x` and `y` for
 /// `lg` (they may be the same), with `m <= 8` and `lg <= 160`.
-#[export_name = "apfilter"]
+#[unsafe(export_name = "apfilter")]
 pub unsafe extern "C" fn c_apfilter(
     a: *const Float,
     m: c_int,
@@ -67,17 +67,19 @@ pub unsafe extern "C" fn c_apfilter(
     mem: *mut Float,
     update: i16,
 ) {
-    let a = slice(a, m + 1);
-    let mem = slice_mut(mem, m);
-    if overlap(x, y, lg) {
-        // In place (x == y, as the codec calls it): each input is read
-        // before its output is written
-        let mut tmp = [0.0; MAXDIM];
-        let tmp = &mut tmp[..lg as usize];
-        tmp.copy_from_slice(slice(x, lg));
-        apfilter(a, tmp, slice_mut(y, lg), mem, update != 0);
-    } else {
-        apfilter(a, slice(x, lg), slice_mut(y, lg), mem, update != 0);
+    unsafe {
+        let a = slice(a, m + 1);
+        let mem = slice_mut(mem, m);
+        if overlap(x, y, lg) {
+            // In place (x == y, as the codec calls it): each input is read
+            // before its output is written
+            let mut tmp = [0.0; MAXDIM];
+            let tmp = &mut tmp[..lg as usize];
+            tmp.copy_from_slice(slice(x, lg));
+            apfilter(a, tmp, slice_mut(y, lg), mem, update != 0);
+        } else {
+            apfilter(a, slice(x, lg), slice_mut(y, lg), mem, update != 0);
+        }
     }
 }
 

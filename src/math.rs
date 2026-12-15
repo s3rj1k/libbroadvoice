@@ -5,7 +5,7 @@
 use crate::floating::common::typedef::Float;
 
 #[link(name = "m")]
-extern "C" {
+unsafe extern "C" {
     fn log(x: f64) -> f64;
     fn pow(x: f64, y: f64) -> f64;
     fn sqrt(x: f64) -> f64;

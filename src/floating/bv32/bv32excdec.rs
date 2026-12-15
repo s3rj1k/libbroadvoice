@@ -58,7 +58,7 @@ pub fn excdec_w_lt_synth(
 ///
 /// `ltsymd` must be valid for LTMOFF + FRSZ elements, `idx` for NVPSF,
 /// `gainq` for NSF, `b` for 3, and `ee` for one; `pp` at most MAXPP.
-#[export_name = "bv32_excdec_w_LT_synth"]
+#[unsafe(export_name = "bv32_excdec_w_LT_synth")]
 pub unsafe extern "C" fn c_excdec_w_lt_synth(
     ltsymd: *mut Float,
     idx: *mut i16,
@@ -67,11 +67,13 @@ pub unsafe extern "C" fn c_excdec_w_lt_synth(
     pp: i16,
     ee: *mut Float,
 ) {
-    *ee = excdec_w_lt_synth(
-        slice_mut(ltsymd, (LTMOFF + FRSZ) as i32),
-        slice(idx, NVPSF as i32),
-        slice(gainq, NSF as i32),
-        slice(b, 3),
-        pp as usize,
-    );
+    unsafe {
+        *ee = excdec_w_lt_synth(
+            slice_mut(ltsymd, (LTMOFF + FRSZ) as i32),
+            slice(idx, NVPSF as i32),
+            slice(gainq, NSF as i32),
+            slice(b, 3),
+            pp as usize,
+        );
+    }
 }

@@ -29,7 +29,9 @@ fn main() -> ExitCode {
             .map(|f| format!("{f}\n"))
             .collect(),
         _ => {
-            eprintln!("usage: gen_headers umbrella HOST | public | private | bounds | version DATE TIME | check | functions");
+            eprintln!(
+                "usage: gen_headers umbrella HOST | public | private | bounds | version DATE TIME | check | functions"
+            );
             return ExitCode::from(2);
         }
     };

@@ -7,7 +7,7 @@ use super::bv32cnst::{PEAPFC, PEAZFC};
 use crate::floating::common::typedef::Float;
 use core::ffi::c_int;
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lgclimit: [Float; 198] = [
      0.00000,   0.13477,   2.26563,   2.94336,   4.71875,   0.00000,   0.00000,   0.00000,   0.00000,   0.00000,   0.00000,
      0.00000,   0.64453,   4.90039,   3.38281,   4.58203,   5.69336,   0.00000,   0.00000,   0.00000,   0.00000,   0.00000,
@@ -29,7 +29,7 @@ pub static bv32_lgclimit: [Float; 198] = [
      0.00000,   0.00000,   0.07617,   1.46875,   3.49219,   3.16992,  -0.84180,   3.81250,  -0.50781,   0.00000,   0.00000,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lspecb1: [Float; 1024] = [
     -0.00384521, -0.00849915, -0.01591492, -0.00360107, -0.00013733,  0.00610352,  0.01640320, -0.00166321,
     -0.00511169, -0.01313782, -0.01698303, -0.00103760, -0.01216125, -0.00427246, -0.00271606,  0.00846863,
@@ -161,7 +161,7 @@ pub static bv32_lspecb1: [Float; 1024] = [
      0.02717590,  0.07472229,  0.08680725,  0.03575134,  0.00018311, -0.03523254, -0.05368042, -0.04931641,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lspecb21: [Float; 96] = [
      0.00281525,  0.00292778,  0.00433731,
     -0.00021553, -0.00037766, -0.00252151,
@@ -197,7 +197,7 @@ pub static bv32_lspecb21: [Float; 96] = [
     -0.01263237, -0.04002953,  0.00638008,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lspecb22: [Float; 160] = [
      0.00223160, -0.00800133, -0.00899124,  0.00006485,  0.00058365,
      0.00498199,  0.00384903, -0.00713539, -0.00961494, -0.00307274,
@@ -234,7 +234,7 @@ pub static bv32_lspecb22: [Float; 160] = [
 ];
 
 /// Mean value of LSP components
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lspmean: [Float; 8] = [
     0.0551453,
     0.1181030,
@@ -247,7 +247,7 @@ pub static bv32_lspmean: [Float; 8] = [
 ];
 
 /// LSP Predictor Coefficients
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lspp: [Float; 64] = [
     0.7401123, 0.6939697, 0.6031494, 0.5333862, 0.4295044, 0.3234253, 0.2177124, 0.1162720,
     0.7939453, 0.7693481, 0.6712036, 0.5919189, 0.4750366, 0.3556519, 0.2369385, 0.1181030,
@@ -260,7 +260,7 @@ pub static bv32_lspp: [Float; 64] = [
 ];
 
 /// Log-Gain Prediction Error CodeBook
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lgpecb: [Float; 32] = [
     -4.91895,
     -3.75049,
@@ -297,7 +297,7 @@ pub static bv32_lgpecb: [Float; 32] = [
 ];
 
 /// Log-Gain Predictor
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lgp: [Float; 16] = [
     0.5913086,
     0.5251160,
@@ -317,10 +317,10 @@ pub static bv32_lgp: [Float; 16] = [
     0.0664673,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lgmean: Float = 11.82031;
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_cccb: [Float; 128] = [
     -0.537476,  0.974976, -0.631104, -0.617920,
      1.145142,  1.222534, -1.252441,  0.616211,
@@ -356,7 +356,7 @@ pub static bv32_cccb: [Float; 128] = [
      0.448242, -0.755127,  1.767578, -0.691406,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_pp9cb: [Float; 288] = [
     -2.9005200e-001,  5.9857400e-001,  2.8242800e-001,  8.6808793e-002,
     -8.4527029e-002,  4.0959403e-002, -2.1032541e-002, -8.9572708e-002,
@@ -456,19 +456,19 @@ pub static bv32_pp9cb: [Float; 288] = [
     -2.7376963e-003,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_a_pre: [Float; 2] = [1.0, PEAPFC];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_b_pre: [Float; 2] = [1.0, PEAZFC];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_hpfa: [Float; 3] = [1.00000000000000, PEAPFC - (127.0 / 128.0), PEAPFC * (-127.0 / 128.0)];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_hpfb: [Float; 3] = [255.0 / 256.0, 255.0 / 256.0 * (PEAZFC - 1.0), -255.0 / 256.0 * PEAZFC];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_adf: [Float; 5] = [
      1.00000000000000,
     -3.56023061648011,
@@ -477,7 +477,7 @@ pub static bv32_adf: [Float; 5] = [
      0.70692772790790,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_bdf: [Float; 5] = [
      0.0322952,
     -0.1028824,
@@ -486,17 +486,17 @@ pub static bv32_bdf: [Float; 5] = [
      0.0322952,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_x: [Float; 4] = [0.125, 0.25, 0.375, 0.5];
 
 /// The squares of `bv32_x`
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_x2: [Float; 4] = [0.015625, 0.0625, 0.140625, 0.25];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_MPTH: [Float; 4] = [0.7, 0.55, 0.48, 0.37];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_winl: [Float; 160] = [
     0.0001831,
     0.0006714,
@@ -660,7 +660,7 @@ pub static bv32_winl: [Float; 160] = [
     0.0392456,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_sstwin: [Float; 9] = [
     1.00003162253432,
     0.99950664035278,
@@ -673,14 +673,14 @@ pub static bv32_sstwin: [Float; 9] = [
     0.96891079029551,
 ];
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_idxord: [c_int; 32] = [
      0,  1,  2,  3,  4,  8, 16,  5,  9, 17,  6, 10, 18,  7, 11, 19,
     12, 20, 24, 13, 21, 25, 14, 22, 26, 15, 23, 27, 28, 29, 30, 31,
 ];
 
 /// Log-Gain Prediction Error Next-Higher CodeBook
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub static bv32_lgpecb_nh: [Float; 31] = [
     -3.75049,
     -3.09082,

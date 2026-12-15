@@ -2,7 +2,7 @@
 //! ill-conditioned input, corrupted state and hostile bitstreams. (Its
 //! allocation failure tests are C API tests: tests/abi_test.c.)
 
-use crate::bitpack32::{bitpack, Bv32BitStream};
+use crate::bitpack32::{Bv32BitStream, bitpack};
 use crate::floating::bv16::{bv16gaindec, bv16gainquan, bv16lspquan};
 use crate::floating::bv32::bv32decoder::Bv32DecodeState;
 use crate::floating::bv32::{bv32gaindec, bv32gainquan, bv32lspquan};

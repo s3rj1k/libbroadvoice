@@ -206,7 +206,7 @@ pub fn excquan(
 /// LPCO + 1, `fsz` and `fsp` for NSTORDER + 1, `b` for 3, `stsym` for LPCO,
 /// `ltsym` and `ltnfm` for MAXPP1 + FRSZ, `stnfz` and `stnfp` for NSTORDER,
 /// `cb` for CBSZ * VDIM; `pp` from MINPP to MAXPP - 1.
-#[export_name = "excquan"]
+#[unsafe(export_name = "excquan")]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn c_excquan(
     idx: *mut i16,
@@ -224,27 +224,29 @@ pub unsafe extern "C" fn c_excquan(
     cb: *mut Float,
     pp: c_int,
 ) {
-    let (lpco, nst, lt) = (LPCO as c_int, NSTORDER as c_int, (MAXPP1 + FRSZ) as c_int);
-    let f = Filters {
-        aq: slice(aq, lpco + 1),
-        fsz: slice(fsz, nst + 1),
-        fsp: slice(fsp, nst + 1),
-        b: slice(b, 3),
-        beta,
-    };
-    let mut mem = Memory {
-        stsym: slice_mut(stsym, lpco),
-        ltsym: slice_mut(ltsym, lt),
-        ltnfm: slice_mut(ltnfm, lt),
-        stnfz: slice_mut(stnfz, nst),
-        stnfp: slice_mut(stnfp, nst),
-    };
-    excquan(
-        slice_mut(idx, (FRSZ / VDIM) as c_int),
-        slice(s, FRSZ as c_int),
-        &f,
-        &mut mem,
-        slice(cb, (CBSZ * VDIM) as c_int),
-        pp as usize,
-    );
+    unsafe {
+        let (lpco, nst, lt) = (LPCO as c_int, NSTORDER as c_int, (MAXPP1 + FRSZ) as c_int);
+        let f = Filters {
+            aq: slice(aq, lpco + 1),
+            fsz: slice(fsz, nst + 1),
+            fsp: slice(fsp, nst + 1),
+            b: slice(b, 3),
+            beta,
+        };
+        let mut mem = Memory {
+            stsym: slice_mut(stsym, lpco),
+            ltsym: slice_mut(ltsym, lt),
+            ltnfm: slice_mut(ltnfm, lt),
+            stnfz: slice_mut(stnfz, nst),
+            stnfp: slice_mut(stnfp, nst),
+        };
+        excquan(
+            slice_mut(idx, (FRSZ / VDIM) as c_int),
+            slice(s, FRSZ as c_int),
+            &f,
+            &mut mem,
+            slice(cb, (CBSZ * VDIM) as c_int),
+            pp as usize,
+        );
+    }
 }

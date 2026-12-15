@@ -76,7 +76,7 @@ pub fn estlevel(
 /// # Safety
 ///
 /// All the pointers must be valid.
-#[export_name = "estlevel"]
+#[unsafe(export_name = "estlevel")]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn c_estlevel(
     lg: Float,
@@ -89,14 +89,16 @@ pub unsafe extern "C" fn c_estlevel(
     nggalgc: i16,
     estl_alpha_min: *mut Float,
 ) -> Float {
-    let mut l = Level {
-        level: *level,
-        lmax: *lmax,
-        lmin: *lmin,
-        lmean: *lmean,
-        x1: *x1,
-    };
-    let lth = estlevel(lg, &mut l, ngfae, nggalgc, &mut *estl_alpha_min);
-    (*level, *lmax, *lmin, *lmean, *x1) = (l.level, l.lmax, l.lmin, l.lmean, l.x1);
-    lth
+    unsafe {
+        let mut l = Level {
+            level: *level,
+            lmax: *lmax,
+            lmin: *lmin,
+            lmean: *lmean,
+            x1: *x1,
+        };
+        let lth = estlevel(lg, &mut l, ngfae, nggalgc, &mut *estl_alpha_min);
+        (*level, *lmax, *lmin, *lmean, *x1) = (l.level, l.lmax, l.lmin, l.lmean, l.x1);
+        lth
+    }
 }

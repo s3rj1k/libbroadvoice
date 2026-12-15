@@ -138,8 +138,10 @@ fn ev_cheb(x: Float, c: &[Float], nd2: usize) -> Float {
 /// # Safety
 ///
 /// `pc` must be valid for LPCO + 1 elements, `lsp` and `old_lsp` for LPCO.
-#[export_name = "a2lsp"]
+#[unsafe(export_name = "a2lsp")]
 pub unsafe extern "C" fn c_a2lsp(pc: *mut Float, lsp: *mut Float, old_lsp: *mut Float) {
-    let n = LPCO as c_int;
-    a2lsp(slice(pc, n + 1), slice_mut(lsp, n), slice_mut(old_lsp, n));
+    unsafe {
+        let n = LPCO as c_int;
+        a2lsp(slice(pc, n + 1), slice_mut(lsp, n), slice_mut(old_lsp, n));
+    }
 }

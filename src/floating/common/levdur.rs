@@ -55,13 +55,15 @@ pub fn levinson(r: &[Float], a: &mut [Float], old_a: &mut [Float]) {
 /// # Safety
 ///
 /// `r`, `a` and `old_a` must be valid for `m + 1` elements, `m >= 1`.
-#[export_name = "Levinson"]
+#[unsafe(export_name = "Levinson")]
 pub unsafe extern "C" fn c_levinson(r: *mut Float, a: *mut Float, old_a: *mut Float, m: c_int) {
-    levinson(
-        slice(r, m + 1),
-        slice_mut(a, m + 1),
-        slice_mut(old_a, m + 1),
-    );
+    unsafe {
+        levinson(
+            slice(r, m + 1),
+            slice_mut(a, m + 1),
+            slice_mut(old_a, m + 1),
+        );
+    }
 }
 
 #[cfg(test)]

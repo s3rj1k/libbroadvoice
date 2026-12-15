@@ -3,7 +3,7 @@
 
 use super::bv16cnst::{
     CPP_SCALE, DECF, DEVTH, DFO, FRSZ, FRSZD, HDECF, HMAXPPD, INVDECF, LPTH1, LPTH2, LXD, M1, M2,
-    MAXPPD, MAXPPD1, MAX_NPEAKS, MINPPD, MPR1, MPR2, MPTH4, SMDTH1, SMDTH2, TH1, TH2, XDOFF,
+    MAX_NPEAKS, MAXPPD, MAXPPD1, MINPPD, MPR1, MPR2, MPTH4, SMDTH1, SMDTH2, TH1, TH2, XDOFF,
 };
 use super::bv16tables::{bv16_MPTH, bv16_adf, bv16_bdf, bv16_x, bv16_x2};
 use crate::ffi::{slice, slice_mut};
@@ -259,19 +259,21 @@ fn is_submultiple(lag: c_int, of: c_int) -> bool {
 ///
 /// `xw` must be valid for FRSZ elements, `xwdm` for XDOFF and `dfm` for
 /// DFO.
-#[export_name = "coarsepitch"]
+#[unsafe(export_name = "coarsepitch")]
 pub unsafe extern "C" fn c_coarsepitch(
     xw: *mut Float,
     xwdm: *mut Float,
     dfm: *mut Float,
     cpplast: c_int,
 ) -> c_int {
-    coarsepitch(
-        slice(xw, FRSZ as c_int),
-        slice_mut(xwdm, XDOFF as c_int),
-        slice_mut(dfm, DFO as c_int),
-        cpplast,
-    )
+    unsafe {
+        coarsepitch(
+            slice(xw, FRSZ as c_int),
+            slice_mut(xwdm, XDOFF as c_int),
+            slice_mut(dfm, DFO as c_int),
+            cpplast,
+        )
+    }
 }
 
 #[cfg(test)]

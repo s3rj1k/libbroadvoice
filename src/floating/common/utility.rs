@@ -43,15 +43,17 @@ pub fn f2s(s: &mut [i16], f: &[Float]) {
 /// # Safety
 ///
 /// `y` and `x` must be valid for `size` elements.
-#[export_name = "Fcopy"]
+#[unsafe(export_name = "Fcopy")]
 pub unsafe extern "C" fn c_fcopy(y: *mut Float, x: *mut Float, size: c_int) {
-    if overlap(y, x, size) {
-        // The C loop copies forwards, one element at a time
-        for i in 0..size.max(0) as usize {
-            *y.add(i) = *x.add(i);
+    unsafe {
+        if overlap(y, x, size) {
+            // The C loop copies forwards, one element at a time
+            for i in 0..size.max(0) as usize {
+                *y.add(i) = *x.add(i);
+            }
+        } else {
+            fcopy(slice_mut(y, size), slice(x, size));
         }
-    } else {
-        fcopy(slice_mut(y, size), slice(x, size));
     }
 }
 
@@ -60,9 +62,11 @@ pub unsafe extern "C" fn c_fcopy(y: *mut Float, x: *mut Float, size: c_int) {
 /// # Safety
 ///
 /// `x` must be valid for `size` elements.
-#[export_name = "Fzero"]
+#[unsafe(export_name = "Fzero")]
 pub unsafe extern "C" fn c_fzero(x: *mut Float, size: c_int) {
-    fzero(slice_mut(x, size));
+    unsafe {
+        fzero(slice_mut(x, size));
+    }
 }
 
 /// The C library's `F2s`.
@@ -70,9 +74,11 @@ pub unsafe extern "C" fn c_fzero(x: *mut Float, size: c_int) {
 /// # Safety
 ///
 /// `s` and `f` must be valid for `size` elements.
-#[export_name = "F2s"]
+#[unsafe(export_name = "F2s")]
 pub unsafe extern "C" fn c_f2s(s: *mut i16, f: *mut Float, size: c_int) {
-    f2s(slice_mut(s, size), slice(f, size));
+    unsafe {
+        f2s(slice_mut(s, size), slice(f, size));
+    }
 }
 
 #[cfg(test)]

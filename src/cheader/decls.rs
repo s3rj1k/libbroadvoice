@@ -2,7 +2,7 @@
 //! express (see the module documentation). The types come from the
 //! wrappers' signatures and the state types' fields.
 
-use super::{member, p, pa, sig_of, CName, Define, Func, Member, Struct};
+use super::{CName, Define, Func, Member, Struct, member, p, pa, sig_of};
 use crate::floating::bv16::{
     bv16cnst as c16, bv16decoder as dec16, bv16encoder as enc16, bv16plc as plc16,
 };

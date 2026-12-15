@@ -207,18 +207,20 @@ fn vqwmse(xq: &mut [Float], x: &[Float], w: &[Float], cb: &[Float], vdim: usize)
 ///
 /// `lspq` and `lsp` must be valid for LPCO elements, `lspidx` for 3 and
 /// `lsppm` for LPCO * LSPPORDER.
-#[export_name = "bv32_lspquan"]
+#[unsafe(export_name = "bv32_lspquan")]
 pub unsafe extern "C" fn c_lspquan(
     lspq: *mut Float,
     lspidx: *mut i16,
     lsp: *mut Float,
     lsppm: *mut Float,
 ) {
-    let n = LPCO as c_int;
-    lspquan(
-        slice_mut(lspq, n),
-        slice_mut(lspidx, 3),
-        slice(lsp, n),
-        slice_mut(lsppm, n * LSPPORDER as c_int),
-    );
+    unsafe {
+        let n = LPCO as c_int;
+        lspquan(
+            slice_mut(lspq, n),
+            slice_mut(lspidx, 3),
+            slice(lsp, n),
+            slice_mut(lsppm, n * LSPPORDER as c_int),
+        );
+    }
 }

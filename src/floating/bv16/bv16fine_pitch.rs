@@ -64,11 +64,13 @@ pub fn refinepitch(x: &[Float], cpp: c_int) -> (usize, Float) {
 /// # Safety
 ///
 /// `x` must be valid for LX elements, `ppt` for one.
-#[export_name = "refinepitch"]
+#[unsafe(export_name = "refinepitch")]
 pub unsafe extern "C" fn c_refinepitch(x: *mut Float, cpp: c_int, ppt: *mut Float) -> c_int {
-    let (pp, t) = refinepitch(slice(x, LX as c_int), cpp);
-    *ppt = t;
-    pp as c_int
+    unsafe {
+        let (pp, t) = refinepitch(slice(x, LX as c_int), cpp);
+        *ppt = t;
+        pp as c_int
+    }
 }
 
 #[cfg(test)]

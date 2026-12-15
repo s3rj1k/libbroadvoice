@@ -72,7 +72,7 @@ pub fn gainquan(
 ///
 /// `gainq` must be valid for one element, `lgpm` for LGPORDER and
 /// `prevlg` for 2.
-#[export_name = "gainquan"]
+#[unsafe(export_name = "gainquan")]
 pub unsafe extern "C" fn c_gainquan(
     gainq: *mut Float,
     lg: Float,
@@ -80,12 +80,14 @@ pub unsafe extern "C" fn c_gainquan(
     prevlg: *mut Float,
     level: Float,
 ) -> c_int {
-    let (gidx, g) = gainquan(
-        lg,
-        slice_mut(lgpm, LGPORDER as c_int),
-        slice_mut(prevlg, 2),
-        level,
-    );
-    *gainq = g;
-    gidx as c_int
+    unsafe {
+        let (gidx, g) = gainquan(
+            lg,
+            slice_mut(lgpm, LGPORDER as c_int),
+            slice_mut(prevlg, 2),
+            level,
+        );
+        *gainq = g;
+        gidx as c_int
+    }
 }

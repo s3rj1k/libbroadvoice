@@ -4,12 +4,12 @@
 use super::bv16cnst::{ESTL_ALPHA, FRSZ, LGPORDER, LSPPORDER, LTMOFF, LXQ, MINPP, NFDM, XQOFF};
 use super::bv16excdec::excdec_w_lt_synth;
 use super::bv16gaindec::gaindec;
-use super::bv16levelest::{estlevel, Level};
+use super::bv16levelest::{Level, estlevel};
 use super::bv16lspdec::lspdec;
-use super::bv16postfilter::{postfilter, Postfilter};
+use super::bv16postfilter::{Postfilter, postfilter};
 use super::bv16ptdec::pp3dec;
 use super::bv16tables::bv16_cccb;
-use crate::bitpack16::{bitunpack, FRAME_BYTES};
+use crate::bitpack16::{FRAME_BYTES, bitunpack};
 use crate::ffi::{malloc, slice, slice_mut};
 use crate::floating::common::allpole::apfilter;
 use crate::floating::common::bvcommon::LPCO;
@@ -209,17 +209,19 @@ impl Bv16DecodeState {
 /// # Safety
 ///
 /// `s` must be null or point to writable memory for a state.
-#[export_name = "bv16_decode_init"]
+#[unsafe(export_name = "bv16_decode_init")]
 pub unsafe extern "C" fn c_decode_init(s: *mut Bv16DecodeState) -> *mut Bv16DecodeState {
-    let s = if s.is_null() {
-        malloc(size_of::<Bv16DecodeState>()).cast::<Bv16DecodeState>()
-    } else {
+    unsafe {
+        let s = if s.is_null() {
+            malloc(size_of::<Bv16DecodeState>()).cast::<Bv16DecodeState>()
+        } else {
+            s
+        };
+        if !s.is_null() {
+            s.write(Bv16DecodeState::new());
+        }
         s
-    };
-    if !s.is_null() {
-        s.write(Bv16DecodeState::new());
     }
-    s
 }
 
 /// The C library's `bv16_decode_new`: a new state allocated with malloc,
@@ -228,9 +230,9 @@ pub unsafe extern "C" fn c_decode_init(s: *mut Bv16DecodeState) -> *mut Bv16Deco
 /// # Safety
 ///
 /// The state must be freed with `bv16_decode_free`.
-#[export_name = "bv16_decode_new"]
+#[unsafe(export_name = "bv16_decode_new")]
 pub unsafe extern "C" fn c_decode_new() -> *mut Bv16DecodeState {
-    c_decode_init(ptr::null_mut())
+    unsafe { c_decode_init(ptr::null_mut()) }
 }
 
 /// The C library's `bv16_decode`: decode the `len` bytes of `inp` into
@@ -241,17 +243,19 @@ pub unsafe extern "C" fn c_decode_new() -> *mut Bv16DecodeState {
 ///
 /// `s` must point to an initialized state, `inp` be valid for `len` bytes
 /// and `amp` for `len * 4` samples.
-#[export_name = "bv16_decode"]
+#[unsafe(export_name = "bv16_decode")]
 pub unsafe extern "C" fn c_decode(
     s: *mut Bv16DecodeState,
     amp: *mut i16,
     inp: *const u8,
     len: c_int,
 ) -> c_int {
-    let frames = len.max(0) / FRAME_BYTES as c_int;
-    let inp = slice(inp, frames * FRAME_BYTES as c_int);
-    let amp = slice_mut(amp, frames * FRSZ as c_int);
-    (*s).decode(amp, inp) as c_int
+    unsafe {
+        let frames = len.max(0) / FRAME_BYTES as c_int;
+        let inp = slice(inp, frames * FRAME_BYTES as c_int);
+        let amp = slice_mut(amp, frames * FRSZ as c_int);
+        (*s).decode(amp, inp) as c_int
+    }
 }
 
 /// The C library's `bv16_decode_release`: nothing to release.
@@ -259,7 +263,7 @@ pub unsafe extern "C" fn c_decode(
 /// # Safety
 ///
 /// None: `s` is not used.
-#[export_name = "bv16_decode_release"]
+#[unsafe(export_name = "bv16_decode_release")]
 pub unsafe extern "C" fn c_decode_release(_s: *mut Bv16DecodeState) -> c_int {
     0
 }
@@ -270,10 +274,12 @@ pub unsafe extern "C" fn c_decode_release(_s: *mut Bv16DecodeState) -> c_int {
 ///
 /// `s` must be null or a state from malloc (`bv16_decode_new`, or
 /// `bv16_decode_init` with null), not used afterwards.
-#[export_name = "bv16_decode_free"]
+#[unsafe(export_name = "bv16_decode_free")]
 pub unsafe extern "C" fn c_decode_free(s: *mut Bv16DecodeState) -> c_int {
-    crate::ffi::free(s.cast());
-    0
+    unsafe {
+        crate::ffi::free(s.cast());
+        0
+    }
 }
 
 #[cfg(test)]

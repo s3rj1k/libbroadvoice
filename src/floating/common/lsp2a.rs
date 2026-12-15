@@ -46,7 +46,9 @@ pub fn lsp2a(lsp: &[Float], a: &mut [Float]) {
 /// # Safety
 ///
 /// `lsp` must be valid for LPCO elements, `a` for LPCO + 1.
-#[export_name = "lsp2a"]
+#[unsafe(export_name = "lsp2a")]
 pub unsafe extern "C" fn c_lsp2a(lsp: *mut Float, a: *mut Float) {
-    lsp2a(slice(lsp, LPCO as i32), slice_mut(a, LPCO as i32 + 1));
+    unsafe {
+        lsp2a(slice(lsp, LPCO as i32), slice_mut(a, LPCO as i32 + 1));
+    }
 }

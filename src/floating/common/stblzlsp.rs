@@ -55,9 +55,11 @@ pub fn stblz_lsp(lsp: &mut [Float]) {
 /// # Safety
 ///
 /// `lsp` must be valid for `order` elements.
-#[export_name = "stblz_lsp"]
+#[unsafe(export_name = "stblz_lsp")]
 pub unsafe extern "C" fn c_stblz_lsp(lsp: *mut Float, order: c_int) {
-    stblz_lsp(slice_mut(lsp, order));
+    unsafe {
+        stblz_lsp(slice_mut(lsp, order));
+    }
 }
 
 #[cfg(test)]

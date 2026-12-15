@@ -51,7 +51,7 @@ pub fn azfilter_in_place(a: &[Float], xy: &mut [Float], mem: &mut [Float], updat
 ///
 /// `a` must be valid for `m + 1` elements, `mem` for `m`, `x` and `y` for
 /// `lg` (they may be the same), with `m <= 8` and `lg <= 160`.
-#[export_name = "azfilter"]
+#[unsafe(export_name = "azfilter")]
 pub unsafe extern "C" fn c_azfilter(
     a: *const Float,
     m: c_int,
@@ -61,17 +61,19 @@ pub unsafe extern "C" fn c_azfilter(
     mem: *mut Float,
     update: i16,
 ) {
-    let a = slice(a, m + 1);
-    let mem = slice_mut(mem, m);
-    if overlap(x, y, lg) {
-        // In place (x == y, as the codec calls it): each input is read
-        // before its output is written
-        let mut tmp = [0.0; MAXDIM];
-        let tmp = &mut tmp[..lg as usize];
-        tmp.copy_from_slice(slice(x, lg));
-        azfilter(a, tmp, slice_mut(y, lg), mem, update != 0);
-    } else {
-        azfilter(a, slice(x, lg), slice_mut(y, lg), mem, update != 0);
+    unsafe {
+        let a = slice(a, m + 1);
+        let mem = slice_mut(mem, m);
+        if overlap(x, y, lg) {
+            // In place (x == y, as the codec calls it): each input is read
+            // before its output is written
+            let mut tmp = [0.0; MAXDIM];
+            let tmp = &mut tmp[..lg as usize];
+            tmp.copy_from_slice(slice(x, lg));
+            azfilter(a, tmp, slice_mut(y, lg), mem, update != 0);
+        } else {
+            azfilter(a, slice(x, lg), slice_mut(y, lg), mem, update != 0);
+        }
     }
 }
 

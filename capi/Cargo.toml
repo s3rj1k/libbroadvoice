@@ -3,8 +3,8 @@ name = "broadvoice-capi"
 version = "0.1.0"
 description = "The broadvoice crate as the C library: libbroadvoice.so and libbroadvoice.a"
 license = "LGPL-2.1-only"
-edition = "2021"
-rust-version = "1.82"
+edition = "2024"
+rust-version = "1.85"
 publish = false
 
 # Built as libbroadvoice_capi.{so,a}; the Makefile installs them as

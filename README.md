@@ -107,7 +107,7 @@ make install    # as the C library's (DESTDIR, prefix, libdir, ...)
 make fetch-test-data  # the Broadcom reference vectors (into test-data/)
 ```
 
-It needs cargo (Rust 1.82 or later) and a C compiler. `tools/Dockerfile`
+It needs cargo (Rust 1.85 or later) and a C compiler. `tools/Dockerfile`
 has them:
 
 ```sh

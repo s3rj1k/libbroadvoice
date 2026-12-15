@@ -1,7 +1,7 @@
 Source: libbroadvoice
 Priority: optional
 Maintainer: FreeSWITCH Solutions <packages@freeswitch.com>
-Build-Depends: debhelper (>= 10), cargo (>= 1.82) | cargo-web, rustc (>= 1.82) | rustc-web
+Build-Depends: debhelper (>= 10), cargo (>= 1.85) | cargo-web, rustc (>= 1.85) | rustc-web
 Standards-Version: 3.9.6
 Section: libs
 Homepage: https://www.broadcom.com/support/broadvoice/

@@ -109,15 +109,17 @@ fn get_len(s: &BitstreamState, bits: c_int) -> c_int {
 ///
 /// `s` must point to a valid state, and `c` to the buffer, with room
 /// for the field at `s.pos`.
-#[export_name = "bitstream_put"]
+#[unsafe(export_name = "bitstream_put")]
 pub unsafe extern "C" fn c_bitstream_put(
     s: *mut BitstreamState,
     c: *mut u8,
     value: u32,
     bits: c_int,
 ) {
-    let s = &mut *s;
-    s.put(slice_mut(c, put_len(s, bits)), value, bits);
+    unsafe {
+        let s = &mut *s;
+        s.put(slice_mut(c, put_len(s, bits)), value, bits);
+    }
 }
 
 /// The C library's `bitstream_get`.
@@ -126,10 +128,12 @@ pub unsafe extern "C" fn c_bitstream_put(
 ///
 /// `s` must point to a valid state, and `c` to the buffer, holding
 /// the field at `s.pos`.
-#[export_name = "bitstream_get"]
+#[unsafe(export_name = "bitstream_get")]
 pub unsafe extern "C" fn c_bitstream_get(s: *mut BitstreamState, c: *const u8, bits: c_int) -> u32 {
-    let s = &mut *s;
-    s.get(slice(c, get_len(s, bits)), bits)
+    unsafe {
+        let s = &mut *s;
+        s.get(slice(c, get_len(s, bits)), bits)
+    }
 }
 
 /// The C library's `bitstream_flush`.
@@ -138,10 +142,12 @@ pub unsafe extern "C" fn c_bitstream_get(s: *mut BitstreamState, c: *const u8, b
 ///
 /// `s` must point to a valid state, and `c` to the buffer, with room
 /// for a byte at `s.pos`.
-#[export_name = "bitstream_flush"]
+#[unsafe(export_name = "bitstream_flush")]
 pub unsafe extern "C" fn c_bitstream_flush(s: *mut BitstreamState, c: *mut u8) {
-    let s = &mut *s;
-    s.flush(slice_mut(c, s.pos + c_int::from(s.residue > 0)));
+    unsafe {
+        let s = &mut *s;
+        s.flush(slice_mut(c, s.pos + c_int::from(s.residue > 0)));
+    }
 }
 
 /// The C library's `bitstream_init`.
@@ -149,12 +155,14 @@ pub unsafe extern "C" fn c_bitstream_flush(s: *mut BitstreamState, c: *mut u8) {
 /// # Safety
 ///
 /// `s` must be null or point to writable memory for a state.
-#[export_name = "bitstream_init"]
+#[unsafe(export_name = "bitstream_init")]
 pub unsafe extern "C" fn c_bitstream_init(s: *mut BitstreamState) -> *mut BitstreamState {
-    if let Some(state) = s.as_mut() {
-        *state = BitstreamState::new();
+    unsafe {
+        if let Some(state) = s.as_mut() {
+            *state = BitstreamState::new();
+        }
+        s
     }
-    s
 }
 
 #[cfg(test)]

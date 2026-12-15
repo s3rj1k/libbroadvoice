@@ -35,7 +35,7 @@ pub fn autocor(r: &mut [Float], x: &[Float], window: &[Float]) {
 ///
 /// `r` must be valid for `m + 1` elements, `x` and `window` for `l_window`
 /// (at most 320).
-#[export_name = "Autocor"]
+#[unsafe(export_name = "Autocor")]
 pub unsafe extern "C" fn c_autocor(
     r: *mut Float,
     x: *mut Float,
@@ -43,9 +43,11 @@ pub unsafe extern "C" fn c_autocor(
     l_window: c_int,
     m: c_int,
 ) {
-    autocor(
-        slice_mut(r, m + 1),
-        slice(x, l_window),
-        slice(window, l_window),
-    );
+    unsafe {
+        autocor(
+            slice_mut(r, m + 1),
+            slice(x, l_window),
+            slice(window, l_window),
+        );
+    }
 }

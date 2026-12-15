@@ -6,23 +6,23 @@ use super::bv16cnst::{
     NSTORDER, VDIM, WINSZ, XDOFF, XOFF,
 };
 use super::bv16coarse_pitch::coarsepitch;
-use super::bv16excquan::{excquan, Filters, Memory};
+use super::bv16excquan::{Filters, Memory, excquan};
 use super::bv16fine_pitch::refinepitch;
 use super::bv16gainquan::gainquan;
-use super::bv16levelest::{estlevel, Level};
+use super::bv16levelest::{Level, estlevel};
 use super::bv16lspquan::lspquan;
 use super::bv16ptquan::pitchtapquan;
 use super::bv16tables::{
     bv16_cccb, bv16_gfsp, bv16_gfsz, bv16_hpfa, bv16_hpfb, bv16_sstwin, bv16_winl,
 };
-use crate::bitpack16::{bitpack, Bv16BitStream, FRAME_BYTES};
+use crate::bitpack16::{Bv16BitStream, FRAME_BYTES, bitpack};
 use crate::ffi::{malloc, slice, slice_mut};
 use crate::floating::common::a2lsp::a2lsp;
 use crate::floating::common::allpole::{apfilter, apfilter_in_place};
 use crate::floating::common::allzero::{azfilter, azfilter_in_place};
 use crate::floating::common::autocor::autocor;
 use crate::floating::common::bvcommon::LPCO;
-use crate::floating::common::cmtables::{bwel, STWAL};
+use crate::floating::common::cmtables::{STWAL, bwel};
 use crate::floating::common::levdur::levinson;
 use crate::floating::common::lsp2a::lsp2a;
 use crate::floating::common::typedef::Float;
@@ -252,17 +252,19 @@ impl Bv16EncodeState {
 /// # Safety
 ///
 /// `s` must be null or point to writable memory for a state.
-#[export_name = "bv16_encode_init"]
+#[unsafe(export_name = "bv16_encode_init")]
 pub unsafe extern "C" fn c_encode_init(s: *mut Bv16EncodeState) -> *mut Bv16EncodeState {
-    let s = if s.is_null() {
-        malloc(size_of::<Bv16EncodeState>()).cast::<Bv16EncodeState>()
-    } else {
+    unsafe {
+        let s = if s.is_null() {
+            malloc(size_of::<Bv16EncodeState>()).cast::<Bv16EncodeState>()
+        } else {
+            s
+        };
+        if !s.is_null() {
+            s.write(Bv16EncodeState::new());
+        }
         s
-    };
-    if !s.is_null() {
-        s.write(Bv16EncodeState::new());
     }
-    s
 }
 
 /// The C library's `bv16_encode_new`: a new state allocated with malloc,
@@ -271,9 +273,9 @@ pub unsafe extern "C" fn c_encode_init(s: *mut Bv16EncodeState) -> *mut Bv16Enco
 /// # Safety
 ///
 /// The state must be freed with `bv16_encode_free`.
-#[export_name = "bv16_encode_new"]
+#[unsafe(export_name = "bv16_encode_new")]
 pub unsafe extern "C" fn c_encode_new() -> *mut Bv16EncodeState {
-    c_encode_init(ptr::null_mut())
+    unsafe { c_encode_init(ptr::null_mut()) }
 }
 
 /// The C library's `bv16_encode`: encode the `len` samples of `amp` into
@@ -284,17 +286,19 @@ pub unsafe extern "C" fn c_encode_new() -> *mut Bv16EncodeState {
 ///
 /// `s` must point to an initialized state, `amp` be valid for `len` samples
 /// and `out` for `len / 4` bytes.
-#[export_name = "bv16_encode"]
+#[unsafe(export_name = "bv16_encode")]
 pub unsafe extern "C" fn c_encode(
     s: *mut Bv16EncodeState,
     out: *mut u8,
     amp: *const i16,
     len: c_int,
 ) -> c_int {
-    let frames = len.max(0) / FRSZ as c_int;
-    let amp = slice(amp, frames * FRSZ as c_int);
-    let out = slice_mut(out, frames * FRAME_BYTES as c_int);
-    (*s).encode(out, amp) as c_int
+    unsafe {
+        let frames = len.max(0) / FRSZ as c_int;
+        let amp = slice(amp, frames * FRSZ as c_int);
+        let out = slice_mut(out, frames * FRAME_BYTES as c_int);
+        (*s).encode(out, amp) as c_int
+    }
 }
 
 /// The C library's `bv16_encode_release`: nothing to release.
@@ -302,7 +306,7 @@ pub unsafe extern "C" fn c_encode(
 /// # Safety
 ///
 /// None: `s` is not used.
-#[export_name = "bv16_encode_release"]
+#[unsafe(export_name = "bv16_encode_release")]
 pub unsafe extern "C" fn c_encode_release(_s: *mut Bv16EncodeState) -> c_int {
     0
 }
@@ -313,10 +317,12 @@ pub unsafe extern "C" fn c_encode_release(_s: *mut Bv16EncodeState) -> c_int {
 ///
 /// `s` must be null or a state from malloc (`bv16_encode_new`, or
 /// `bv16_encode_init` with null), not used afterwards.
-#[export_name = "bv16_encode_free"]
+#[unsafe(export_name = "bv16_encode_free")]
 pub unsafe extern "C" fn c_encode_free(s: *mut Bv16EncodeState) -> c_int {
-    crate::ffi::free(s.cast());
-    0
+    unsafe {
+        crate::ffi::free(s.cast());
+        0
+    }
 }
 
 #[cfg(test)]

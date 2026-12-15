@@ -90,7 +90,7 @@ pub fn gainplc(e: Float, lgeqm: &mut [Float], lgqm: &mut [Float]) {
 ///
 /// `lgpm` must be valid for LGPORDER elements, `prevlg` for 2, the others
 /// for one; `gidx` a codebook index.
-#[export_name = "bv32_gaindec"]
+#[unsafe(export_name = "bv32_gaindec")]
 pub unsafe extern "C" fn c_gaindec(
     lgq: *mut Float,
     gidx: i16,
@@ -100,16 +100,18 @@ pub unsafe extern "C" fn c_gaindec(
     nclglim: *mut i16,
     lctimer: i16,
 ) -> Float {
-    let (gain, l) = gaindec(
-        gidx as usize,
-        slice_mut(lgpm, LGPORDER as i32),
-        slice_mut(prevlg, 2),
-        level,
-        &mut *nclglim,
-        lctimer,
-    );
-    *lgq = l;
-    gain
+    unsafe {
+        let (gain, l) = gaindec(
+            gidx as usize,
+            slice_mut(lgpm, LGPORDER as i32),
+            slice_mut(prevlg, 2),
+            level,
+            &mut *nclglim,
+            lctimer,
+        );
+        *lgq = l;
+        gain
+    }
 }
 
 /// The C library's `bv32_gainplc`.
@@ -117,9 +119,11 @@ pub unsafe extern "C" fn c_gaindec(
 /// # Safety
 ///
 /// `lgeqm` must be valid for GPO elements, `lgqm` for 2.
-#[export_name = "bv32_gainplc"]
+#[unsafe(export_name = "bv32_gainplc")]
 pub unsafe extern "C" fn c_gainplc(e: Float, lgeqm: *mut Float, lgqm: *mut Float) {
-    gainplc(e, slice_mut(lgeqm, GPO as i32), slice_mut(lgqm, 2));
+    unsafe {
+        gainplc(e, slice_mut(lgeqm, GPO as i32), slice_mut(lgqm, 2));
+    }
 }
 
 #[cfg(test)]

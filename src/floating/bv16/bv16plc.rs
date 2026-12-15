@@ -2,7 +2,7 @@
 //! concealment.
 
 use super::bv16cnst::{
-    ATTNFACPLCG, ATTNPLCG, FRSZ, HOLDPLCG, LTMOFF, LXQ, SCPLCGMAX, SCPLCGMIN, SCPLCG_A, SCPLCG_B,
+    ATTNFACPLCG, ATTNPLCG, FRSZ, HOLDPLCG, LTMOFF, LXQ, SCPLCG_A, SCPLCG_B, SCPLCGMAX, SCPLCGMIN,
     XQOFF,
 };
 use super::bv16decoder::Bv16DecodeState;
@@ -101,7 +101,7 @@ impl Bv16DecodeState {
 ///
 /// `s` must point to an initialized state and `amp` be valid for FRSZ
 /// samples.
-#[export_name = "bv16_fillin"]
+#[unsafe(export_name = "bv16_fillin")]
 pub unsafe extern "C" fn c_fillin(s: *mut Bv16DecodeState, amp: *mut i16, _len: c_int) -> c_int {
-    (*s).fillin(slice_mut(amp, FRSZ as c_int)) as c_int
+    unsafe { (*s).fillin(slice_mut(amp, FRSZ as c_int)) as c_int }
 }

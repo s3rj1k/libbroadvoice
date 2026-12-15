@@ -1,7 +1,7 @@
 //! Ported from the C library's tests/test_bitstream.c: the bit packer
 //! behind both codecs' bitstreams.
 
-use crate::bitstream::{c_bitstream_init, BitstreamState};
+use crate::bitstream::{BitstreamState, c_bitstream_init};
 
 fn mask(bits: i32) -> u32 {
     if bits >= 32 {

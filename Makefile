@@ -24,7 +24,7 @@
 #                   the C library's "make install" does (DESTDIR, prefix)
 #   make fetch-test-data  download the Broadcom reference vectors
 #
-# Needs cargo (Rust 1.82 or later) and a C compiler; the image in
+# Needs cargo (Rust 1.85 or later) and a C compiler; the image in
 # tools/Dockerfile has them.
 #
 

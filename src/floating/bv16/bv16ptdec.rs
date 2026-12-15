@@ -20,7 +20,9 @@ pub fn pp3dec(idx: usize, b: &mut [Float]) {
 /// # Safety
 ///
 /// `b` must be valid for 3 elements, `idx` a codebook index.
-#[export_name = "bv16_pp3dec"]
+#[unsafe(export_name = "bv16_pp3dec")]
 pub unsafe extern "C" fn c_pp3dec(idx: i16, b: *mut Float) {
-    pp3dec(idx as usize, slice_mut(b, 3));
+    unsafe {
+        pp3dec(idx as usize, slice_mut(b, 3));
+    }
 }

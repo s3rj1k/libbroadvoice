@@ -54,7 +54,7 @@ pub fn excdec_w_lt_synth(
 ///
 /// `ltsym` must be valid for LTMOFF + FRSZ elements, `idx` for FRSZ / VDIM,
 /// `b` for 3, `cb` for CBSZ * VDIM, and `ee` for one; `pp` at most MAXPP.
-#[export_name = "excdec_w_LT_synth"]
+#[unsafe(export_name = "excdec_w_LT_synth")]
 pub unsafe extern "C" fn c_excdec_w_lt_synth(
     ltsym: *mut Float,
     idx: *mut i16,
@@ -64,14 +64,16 @@ pub unsafe extern "C" fn c_excdec_w_lt_synth(
     cb: *const Float,
     ee: *mut Float,
 ) {
-    *ee = excdec_w_lt_synth(
-        slice_mut(ltsym, (LTMOFF + FRSZ) as i32),
-        slice(idx, (FRSZ / VDIM) as i32),
-        gainq,
-        slice(b, 3),
-        pp as usize,
-        slice(cb, (CBSZ * VDIM) as i32),
-    );
+    unsafe {
+        *ee = excdec_w_lt_synth(
+            slice_mut(ltsym, (LTMOFF + FRSZ) as i32),
+            slice(idx, (FRSZ / VDIM) as i32),
+            gainq,
+            slice(b, 3),
+            pp as usize,
+            slice(cb, (CBSZ * VDIM) as i32),
+        );
+    }
 }
 
 #[cfg(test)]

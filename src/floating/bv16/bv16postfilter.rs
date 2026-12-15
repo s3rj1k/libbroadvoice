@@ -124,7 +124,7 @@ pub fn postfilter(s: &[Float], pp: c_int, st: &mut Postfilter, e: &mut [Float]) 
 ///
 /// `s` must be valid for LXQ elements, `e` for FRSZ (not overlapping `s`),
 /// `b_prv` for 2, `ma_a` and `pp_prv` for one.
-#[export_name = "postfilter"]
+#[unsafe(export_name = "postfilter")]
 pub unsafe extern "C" fn c_postfilter(
     s: *mut Float,
     pp: c_int,
@@ -133,21 +133,23 @@ pub unsafe extern "C" fn c_postfilter(
     pp_prv: *mut c_int,
     e: *mut Float,
 ) {
-    let mut st = Postfilter {
-        ma_a: *ma_a,
-        b_prv: [*b_prv, *b_prv.add(1)],
-        pp_prv: *pp_prv,
-    };
-    postfilter(
-        slice(s, LXQ as c_int),
-        pp,
-        &mut st,
-        slice_mut(e, FRSZ as c_int),
-    );
-    *ma_a = st.ma_a;
-    *b_prv = st.b_prv[0];
-    *b_prv.add(1) = st.b_prv[1];
-    *pp_prv = st.pp_prv;
+    unsafe {
+        let mut st = Postfilter {
+            ma_a: *ma_a,
+            b_prv: [*b_prv, *b_prv.add(1)],
+            pp_prv: *pp_prv,
+        };
+        postfilter(
+            slice(s, LXQ as c_int),
+            pp,
+            &mut st,
+            slice_mut(e, FRSZ as c_int),
+        );
+        *ma_a = st.ma_a;
+        *b_prv = st.b_prv[0];
+        *b_prv.add(1) = st.b_prv[1];
+        *pp_prv = st.pp_prv;
+    }
 }
 
 #[cfg(test)]

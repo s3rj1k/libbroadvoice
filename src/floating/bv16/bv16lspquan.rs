@@ -190,20 +190,22 @@ pub fn svqwmse(
 ///
 /// `lspq` and `lsp` must be valid for LPCO elements, `lspidx` for 2 and
 /// `lsppm` for LPCO * LSPPORDER.
-#[export_name = "lspquan"]
+#[unsafe(export_name = "lspquan")]
 pub unsafe extern "C" fn c_lspquan(
     lspq: *mut Float,
     lspidx: *mut i16,
     lsp: *mut Float,
     lsppm: *mut Float,
 ) {
-    let n = LPCO as c_int;
-    lspquan(
-        slice_mut(lspq, n),
-        slice_mut(lspidx, 2),
-        slice(lsp, n),
-        slice_mut(lsppm, n * LSPPORDER as c_int),
-    );
+    unsafe {
+        let n = LPCO as c_int;
+        lspquan(
+            slice_mut(lspq, n),
+            slice_mut(lspidx, 2),
+            slice(lsp, n),
+            slice_mut(lsppm, n * LSPPORDER as c_int),
+        );
+    }
 }
 
 /// The C library's `vqmse`.
@@ -212,7 +214,7 @@ pub unsafe extern "C" fn c_lspquan(
 ///
 /// `xq` and `x` must be valid for `vdim` elements, `cb` for `cbsz * vdim`,
 /// `idx` for one; `vdim > 0`.
-#[export_name = "vqmse"]
+#[unsafe(export_name = "vqmse")]
 pub unsafe extern "C" fn c_vqmse(
     xq: *mut Float,
     idx: *mut i16,
@@ -221,13 +223,15 @@ pub unsafe extern "C" fn c_vqmse(
     vdim: c_int,
     cbsz: c_int,
 ) {
-    vqmse(
-        slice_mut(xq, vdim),
-        &mut *idx,
-        slice(x, vdim),
-        slice(cb, cbsz * vdim),
-        vdim as usize,
-    );
+    unsafe {
+        vqmse(
+            slice_mut(xq, vdim),
+            &mut *idx,
+            slice(x, vdim),
+            slice(cb, cbsz * vdim),
+            vdim as usize,
+        );
+    }
 }
 
 /// The C library's `svqwmse`.
@@ -236,7 +240,7 @@ pub unsafe extern "C" fn c_vqmse(
 ///
 /// `xq`, `x` and `w` must be valid for `vdim` elements, `xa` for STBLDIM,
 /// `cb` for `cbsz * vdim`, `idx` for one; `vdim > 0`.
-#[export_name = "svqwmse"]
+#[unsafe(export_name = "svqwmse")]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn c_svqwmse(
     xq: *mut Float,
@@ -248,13 +252,15 @@ pub unsafe extern "C" fn c_svqwmse(
     vdim: c_int,
     cbsz: c_int,
 ) {
-    svqwmse(
-        slice_mut(xq, vdim),
-        &mut *idx,
-        slice(x, vdim),
-        slice(xa, STBLDIM as c_int),
-        slice(w, vdim),
-        slice(cb, cbsz * vdim),
-        vdim as usize,
-    );
+    unsafe {
+        svqwmse(
+            slice_mut(xq, vdim),
+            &mut *idx,
+            slice(x, vdim),
+            slice(xa, STBLDIM as c_int),
+            slice(w, vdim),
+            slice(cb, cbsz * vdim),
+            vdim as usize,
+        );
+    }
 }
