@@ -32,7 +32,11 @@ output:
   nightly feature line (`raw_ref_op`, stable since Rust 1.82) and its
   toolchain pin: the crate builds with stable Rust.
 - The tables are immutable `static`s (c2rust made them `static mut`), so
-  they are read-only data as in C.
+  they are read-only data as in C. They were then written out again from
+  the C files (`bv16tables.c`, `bv32tables.c`, `cmtables.c`), with the C
+  rows, columns, comments and literals (c2rust had put one value per line,
+  each with an `f64` suffix), and every table's bytes in the library are
+  the same as before.
 - The C test suite is kept as it was, with the three internal headers it
   needs for the tests of internal functions (`tests/internal/`); the
   manual test programs (`broadvoice_tests`, `bv16_tests`, `bv32_tests`)
@@ -66,7 +70,7 @@ one batch at a time with all the checks below passing after each:
   injection still applies.
 - The arithmetic is the C code's, operation by operation (including its
   single precision steps), so the output stays byte-identical.
-- The tables are c2rust's output, read-only data; the code reads
+- The tables keep the C files' layout, read-only data; the code reads
   them directly, and the library still reaches them through the GOT, so a
   program can replace them (`test_interpose`).
 

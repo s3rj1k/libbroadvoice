@@ -6,8 +6,8 @@
 //! (`Bv16EncodeState::encode`, `apfilter`, ...), and thin `unsafe extern
 //! "C"` wrappers exported under the C library's names and signatures, so the
 //! crate builds into a libbroadvoice with the C library's ABI, tested with
-//! its C test suite (see README.md). The tables are c2rust's output:
-//! read-only data.
+//! its C test suite (see README.md). The tables keep the C files' rows and
+//! values: read-only data.
 //!
 //! The Rust API is [`bv16`] and [`bv32`]: an `Encoder` and a `Decoder` for
 //! each codec. The rest of the crate is internal.
@@ -50,6 +50,7 @@ mod floating {
         pub mod bv16postfilter;
         pub mod bv16ptdec;
         pub mod bv16ptquan;
+        #[rustfmt::skip] // the C rows and columns
         pub mod bv16tables;
     } // mod bv16
     pub mod bv32 {
@@ -68,6 +69,7 @@ mod floating {
         pub mod bv32plc;
         pub mod bv32ptdec;
         pub mod bv32ptquan;
+        #[rustfmt::skip] // the C rows and columns
         pub mod bv32tables;
     } // mod bv32
     pub mod common {
@@ -76,6 +78,7 @@ mod floating {
         pub mod allzero;
         pub mod autocor;
         pub mod bvcommon;
+        #[rustfmt::skip] // the C rows and columns
         pub mod cmtables;
         pub mod levdur;
         pub mod lsp2a;
