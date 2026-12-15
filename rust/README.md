@@ -20,21 +20,41 @@ output:
 - The tables are immutable `static`s (c2rust made them `static mut`), so
   they are read-only data as in C.
 
-The modules are then rewritten by hand into safe Rust (see Next parts).
-Rewritten so far: `bitstream`, `bitpack16` and `bitpack32`; all of
-`floating/common` except the tables (`a2lsp`, `allpole`, `allzero`,
-`autocor`, `levdur`, `lsp2a`, `stblchck`, `stblzlsp`, `utility`, and the
-constants of `bvcommon.h` and `typedef.h`); for BV16 and BV32 `ptdec`,
-`levelest`, `excdec`, `fine_pitch`, `ptquan`, `gainquan`, `gaindec`,
-`lspquan`, `lspdec`, `excquan`, `coarse_pitch` and the constants of
-`bv16cnst.h`/`bv32cnst.h`; and the BV16 `postfilter`. Each has a safe
-function on slices (`apfilter`, `levinson`, `BitstreamState::put`, ...)
-with Rust unit tests, and a small
-`unsafe extern "C"` wrapper exported under the C name, which turns the C
-pointers and lengths into slices (`src/ffi.rs`) and calls it. The rest is
-still c2rust's output, which calls the wrappers through `extern "C"`.
-The rewritten code reads the tables directly; the library still reaches
-them through the GOT, so a program can replace them (`test_interpose`).
+Every module except the tables was then rewritten by hand into safe Rust,
+one batch at a time with all the checks below passing after each:
+
+- Each routine is a safe function on slices (`apfilter`, `levinson`,
+  `BitstreamState::put`, `lspquan`, ...), with Rust unit tests, in the
+  module of its C file.
+- The codec states are `#[repr(C)]` types with the C structs' layout
+  (checked against `offsetof()` on the C header in their tests, since C
+  programs can read the fields), and the codec loops are their safe methods:
+  `Bv16EncodeState::encode`, `Bv16DecodeState::decode` and `fillin`, and the
+  same for BV32.
+- Each exported C function is a small `unsafe extern "C"` wrapper under its
+  C name, which turns the C pointers and lengths into slices (`src/ffi.rs`)
+  and calls the safe code. `unsafe` is left only in these wrappers, the
+  slice helpers of `src/ffi.rs` and the two libc `printf` warnings.
+- The states are allocated with libc `malloc` and freed with `free`, as in
+  C, so they mix with C callers and the C suite's allocation fault
+  injection still applies.
+- The arithmetic is the C code's, operation by operation (including its
+  single precision steps), so the output stays byte-identical.
+- The tables are still c2rust's output, read-only data; the code reads
+  them directly, and the library still reaches them through the GOT, so a
+  program can replace them (`test_interpose`).
+
+Where C had undefined behaviour, the Rust code is defined:
+
+- `bv16_encode`/`bv32_encode` and `bv16_decode`/`bv32_decode` only process
+  whole frames; for a trailing partial frame C read and wrote beyond the
+  caller's buffers.
+- The decoder states' `bq_last` and `atplc[0]`, which the C `*_decode_init`
+  left as they were, start at zero (concealing a frame before any frame was
+  decoded read them).
+- Out of range float to integer conversions saturate (the gain table
+  index), and an index outside a table stops the program (`panic = "abort"`)
+  instead of reading beyond it.
 
 ## Usage
 
@@ -80,14 +100,10 @@ fallbacks (old coefficients when Levinson or a2lsp fail), so it does too.
 
 ## Next parts
 
-Each module is rewritten from the transpiled `unsafe` code into idiomatic
-Rust (slices instead of raw pointers, safe internal APIs), keeping its
-`extern "C"` entry points for the C ABI, with the tests above passing after
-each step:
-
-1. the shared routines (`floating/common`, `bitstream`: done), then the
-   BV16 and BV32 internals, leaf functions first;
-2. the codec states and the public API (`bv16_*`, `bv32_*`) as safe Rust
-   types, with a thin C ABI layer;
-3. Rust tests and a Rust API next to the C one;
-4. building the packages from the crate instead of the C library.
+1. Done: the shared routines and the BV16/BV32 internals in safe Rust,
+   leaf functions first.
+2. Done: the codec states and the codec loops as safe Rust types, with a
+   thin C ABI layer.
+3. A Rust API next to the C one (the state types' methods, documented and
+   made public as a crate API), and Rust tests of the codecs themselves.
+4. Building the packages from the crate instead of the C library.

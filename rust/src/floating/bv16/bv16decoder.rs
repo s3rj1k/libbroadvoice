@@ -1,338 +1,342 @@
-extern "C" {
-    fn malloc(__size: size_t) -> *mut ::core::ffi::c_void;
-    fn free(__ptr: *mut ::core::ffi::c_void);
-    fn apfilter(
-        a: *const Float,
-        m: ::core::ffi::c_int,
-        x: *mut Float,
-        y: *mut Float,
-        lg: ::core::ffi::c_int,
-        mem: *mut Float,
-        update: int16_t,
-    );
-    fn lsp2a(lsp: *mut Float, a: *mut Float);
-    static bv16_cccb: [Float; 64];
-    fn estlevel(
-        lg: Float,
-        level: *mut Float,
-        lmax: *mut Float,
-        lmin: *mut Float,
-        lmean: *mut Float,
-        x1: *mut Float,
-        ngfae: int16_t,
-        nggalgc: int16_t,
-        estl_alpha_min: *mut Float,
-    ) -> Float;
-    fn excdec_w_LT_synth(
-        ltsym: *mut Float,
-        idx: *mut int16_t,
-        gainq: Float,
-        b: *mut Float,
-        pp: int16_t,
-        cb: *const Float,
-        EE: *mut Float,
-    );
-    fn gaindec(
-        lgq: *mut Float,
-        gidx: int16_t,
-        lgpm: *mut Float,
-        prevlg: *mut Float,
-        level: Float,
-        nggalgc: *mut int16_t,
-        lg_el: *mut Float,
-    ) -> Float;
-    fn lspdec(lspq: *mut Float, lspidx: *mut int16_t, lsppm: *mut Float, lspq_last: *mut Float);
-    fn bv16_pp3dec(idx: int16_t, b: *mut Float);
-    fn Fcopy(y: *mut Float, x: *mut Float, size: ::core::ffi::c_int);
-    fn Fzero(x: *mut Float, size: ::core::ffi::c_int);
-    fn F2s(s: *mut int16_t, f: *mut Float, size: ::core::ffi::c_int);
-    fn postfilter(
-        s: *mut Float,
-        pp: ::core::ffi::c_int,
-        ma_a: *mut Float,
-        b_prv: *mut Float,
-        pp_prv: *mut ::core::ffi::c_int,
-        e: *mut Float,
-    );
-    fn bv16_bitunpack(PackedStream: *const uint8_t, BitStruct: *mut BV16_Bit_Stream);
-}
-pub type __uint8_t = u8;
-pub type __int16_t = i16;
-pub type __uint32_t = u32;
-pub type int16_t = __int16_t;
-pub type uint8_t = __uint8_t;
-pub type uint32_t = __uint32_t;
-pub type size_t = usize;
-pub type Float = ::core::ffi::c_double;
-#[derive(Copy, Clone)]
+//! Ported from src/floating/bv16/bv16decoder.c: the BV16 decoder.
+
+use super::bv16cnst::{ESTL_ALPHA, FRSZ, LGPORDER, LSPPORDER, LTMOFF, LXQ, MINPP, NFDM, XQOFF};
+use super::bv16excdec::excdec_w_lt_synth;
+use super::bv16gaindec::gaindec;
+use super::bv16levelest::{estlevel, Level};
+use super::bv16lspdec::lspdec;
+use super::bv16postfilter::{postfilter, Postfilter};
+use super::bv16ptdec::pp3dec;
+use super::bv16tables::bv16_cccb;
+use crate::bitpack16::{bitunpack, FRAME_BYTES};
+use crate::ffi::{malloc, slice, slice_mut};
+use crate::floating::common::allpole::apfilter;
+use crate::floating::common::bvcommon::LPCO;
+use crate::floating::common::lsp2a::lsp2a;
+use crate::floating::common::typedef::Float;
+use crate::floating::common::utility::f2s;
+use core::ffi::c_int;
+use core::ptr;
+
+/// The BV16 decoder state (the C library's `bv16_decode_state_t`, with its
+/// layout)
 #[repr(C)]
-pub struct bv16_decode_state_s {
-    pub stsym: [Float; 8],
-    pub ltsym: [Float; 138],
-    pub lsppm: [Float; 64],
-    pub lgpm: [Float; 8],
-    pub lsplast: [Float; 8],
+#[derive(Clone, Debug)]
+pub struct Bv16DecodeState {
+    /// Short-term synthesis filter memory
+    pub stsym: [Float; LPCO],
+    /// Long-term synthesis filter memory
+    pub ltsym: [Float; LTMOFF],
+    /// LSP predictor memory
+    pub lsppm: [Float; LPCO * LSPPORDER],
+    /// Log-gain predictor memory
+    pub lgpm: [Float; LGPORDER],
+    pub lsplast: [Float; LPCO],
     pub prevlg: [Float; 2],
-    pub lmax: Float,
-    pub lmin: Float,
-    pub lmean: Float,
-    pub x1: Float,
-    pub level: Float,
-    pub pp_last: int16_t,
-    pub ngfae: int16_t,
+    /// Level estimation
+    pub lev: Level,
+    pub pp_last: i16,
+    /// Frames since the last frame erasure
+    pub ngfae: i16,
     pub bq_last: [Float; 3],
-    pub nggalgc: int16_t,
+    /// Frames since the gain change limit last applied
+    pub nggalgc: i16,
     pub estl_alpha_min: Float,
-    pub cfecount: int16_t,
-    pub idum: uint32_t,
-    pub E: Float,
+    /// Consecutive lost frames
+    pub cfecount: i16,
+    /// Random number generator of concealment
+    pub idum: u32,
+    /// Excitation energy of the last frame
+    pub e: Float,
+    /// Periodicity
     pub per: Float,
-    pub atplc: [Float; 9],
+    /// LPC coefficients for concealment
+    pub atplc: [Float; LPCO + 1],
+    /// Postfilter state
     pub ma_a: Float,
     pub b_prv: [Float; 2],
-    pub xq: [Float; 138],
-    pub pp_prv: ::core::ffi::c_int,
+    /// Decoded signal memory
+    pub xq: [Float; XQOFF],
+    pub pp_prv: c_int,
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct BV16_Bit_Stream {
-    pub lspidx: [int16_t; 2],
-    pub ppidx: int16_t,
-    pub bqidx: int16_t,
-    pub gidx: int16_t,
-    pub qvidx: [int16_t; 10],
+
+impl Default for Bv16DecodeState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
-pub type bv16_decode_state_t = bv16_decode_state_s;
-pub const LPCO: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn bv16_decode_init(
-    mut s: *mut bv16_decode_state_t,
-) -> *mut bv16_decode_state_t {
-    let mut i: ::core::ffi::c_int = 0;
-    if s.is_null() {
-        s = malloc(::core::mem::size_of::<bv16_decode_state_t>() as size_t)
-            as *mut bv16_decode_state_t;
-        if s.is_null() {
-            return ::core::ptr::null_mut::<bv16_decode_state_t>();
+
+impl Bv16DecodeState {
+    /// A new decoder state. C left `bq_last` and `atplc[0]` as they were;
+    /// here they are zero.
+    pub fn new() -> Self {
+        let mut lsplast = [0.0; LPCO];
+        for (i, l) in lsplast.iter_mut().enumerate() {
+            *l = (i + 1) as Float / (LPCO + 1) as Float;
+        }
+        Bv16DecodeState {
+            stsym: [0.0; LPCO],
+            ltsym: [0.0; LTMOFF],
+            lsppm: [0.0; LPCO * LSPPORDER],
+            lgpm: [0.0; LGPORDER],
+            lsplast,
+            prevlg: [0.0; 2],
+            lev: Level {
+                lmax: -100.0,
+                lmin: 100.0,
+                lmean: 12.5,
+                x1: 17.0,
+                level: 17.0,
+            },
+            pp_last: 50,
+            ngfae: LGPORDER as i16 + 1,
+            bq_last: [0.0; 3],
+            nggalgc: NFDM + 1,
+            estl_alpha_min: ESTL_ALPHA,
+            cfecount: 0,
+            idum: 0,
+            e: 0.0,
+            per: 0.0,
+            atplc: [0.0; LPCO + 1],
+            ma_a: 0.0,
+            b_prv: [1.0, 0.0],
+            xq: [0.0; XQOFF],
+            pp_prv: 100,
         }
     }
-    i = 0 as ::core::ffi::c_int;
-    while i < LPCO {
-        (*s).lsplast[i as usize] =
-            (i + 1 as ::core::ffi::c_int) as Float / (LPCO + 1 as ::core::ffi::c_int) as Float;
-        i += 1;
+
+    /// Decode the whole frames (FRAME_BYTES) of `inp` into `amp` (FRSZ
+    /// samples per frame); return the number of samples written
+    pub fn decode(&mut self, amp: &mut [i16], inp: &[u8]) -> usize {
+        let mut outlen = 0;
+        for (inp, amp) in inp
+            .chunks_exact(FRAME_BYTES)
+            .zip(amp.chunks_exact_mut(FRSZ))
+        {
+            self.decode_frame(amp, inp);
+            outlen += FRSZ;
+        }
+        outlen
     }
-    Fzero(&raw mut (*s).stsym as *mut Float, LPCO);
-    Fzero(&raw mut (*s).ltsym as *mut Float, LTMOFF);
-    Fzero(&raw mut (*s).xq as *mut Float, XQOFF);
-    Fzero(&raw mut (*s).lgpm as *mut Float, LGPORDER);
-    Fzero(&raw mut (*s).lsppm as *mut Float, LPCO * LSPPORDER);
-    Fzero(&raw mut (*s).prevlg as *mut Float, 2 as ::core::ffi::c_int);
-    (*s).pp_last = 50 as int16_t;
-    (*s).cfecount = 0 as int16_t;
-    (*s).idum = 0 as uint32_t;
-    (*s).per = 0 as ::core::ffi::c_int as Float;
-    (*s).E = 0.0f64 as Float;
-    i = 0 as ::core::ffi::c_int;
-    while i < LPCO {
-        (*s).atplc[(i + 1 as ::core::ffi::c_int) as usize] = 0.0f64 as Float;
-        i += 1;
-    }
-    (*s).ngfae = (LGPORDER + 1 as ::core::ffi::c_int) as int16_t;
-    (*s).lmax = -100.0f64 as Float;
-    (*s).lmin = 100.0f64 as Float;
-    (*s).lmean = 12.5f64 as Float;
-    (*s).x1 = 17.0f64 as Float;
-    (*s).level = 17.0f64 as Float;
-    (*s).nggalgc = (Nfdm + 1 as ::core::ffi::c_int) as int16_t;
-    (*s).estl_alpha_min = estl_alpha as Float;
-    (*s).ma_a = 0.0f64 as Float;
-    (*s).b_prv[0 as ::core::ffi::c_int as usize] = 1.0f64 as Float;
-    (*s).b_prv[1 as ::core::ffi::c_int as usize] = 0.0f64 as Float;
-    (*s).pp_prv = 100 as ::core::ffi::c_int;
-    return s;
-}
-#[no_mangle]
-pub unsafe extern "C" fn bv16_decode(
-    mut ds: *mut bv16_decode_state_t,
-    mut amp: *mut int16_t,
-    mut in_0: *const uint8_t,
-    mut len: ::core::ffi::c_int,
-) -> ::core::ffi::c_int {
-    let mut xq: [Float; 178] = [0.; 178];
-    let mut ltsym: [Float; 178] = [0.; 178];
-    let mut a: [Float; 9] = [0.; 9];
-    let mut lspq: [Float; 8] = [0.; 8];
-    let mut bq: [Float; 3] = [0.; 3];
-    let mut gainq: Float = 0.;
-    let mut lgq: Float = 0.;
-    let mut lg_el: Float = 0.;
-    let mut xpf: [Float; 40] = [0.; 40];
-    let mut pp: int16_t = 0;
-    let mut bss: Float = 0.;
-    let mut E: Float = 0.;
-    let mut bs: BV16_Bit_Stream = BV16_Bit_Stream {
-        lspidx: [0; 2],
-        ppidx: 0,
-        bqidx: 0,
-        gidx: 0,
-        qvidx: [0; 10],
-    };
-    let mut ii: ::core::ffi::c_int = 0;
-    let mut outlen: ::core::ffi::c_int = 0;
-    outlen = 0 as ::core::ffi::c_int;
-    ii = 0 as ::core::ffi::c_int;
-    while ii < len {
-        bv16_bitunpack(in_0.offset(ii as isize) as *const uint8_t, &raw mut bs);
-        if (*ds).cfecount as ::core::ffi::c_int != 0 as ::core::ffi::c_int {
-            (*ds).ngfae = 1 as int16_t;
+
+    fn decode_frame(&mut self, amp: &mut [i16], inp: &[u8]) {
+        let mut bs = bitunpack(inp);
+        // Frame erasure flags
+        if self.cfecount != 0 {
+            self.ngfae = 1;
         } else {
-            (*ds).ngfae += 1;
-            if (*ds).ngfae as ::core::ffi::c_int > LGPORDER {
-                (*ds).ngfae = (LGPORDER + 1 as ::core::ffi::c_int) as int16_t;
+            self.ngfae += 1;
+            if self.ngfae > LGPORDER as i16 {
+                self.ngfae = LGPORDER as i16 + 1;
             }
         }
-        (*ds).cfecount = 0 as int16_t;
-        pp = (bs.ppidx as ::core::ffi::c_int + MINPP) as int16_t;
-        lspdec(
-            &raw mut lspq as *mut Float,
-            &raw mut bs.lspidx as *mut int16_t,
-            &raw mut (*ds).lsppm as *mut Float,
-            &raw mut (*ds).lsplast as *mut Float,
+        self.cfecount = 0;
+
+        let pp = bs.ppidx + MINPP as i16;
+        // Spectral information
+        let mut lspq = [0.0; LPCO];
+        lspdec(&mut lspq, &mut bs.lspidx, &mut self.lsppm, &self.lsplast);
+        let mut a = [0.0; LPCO + 1];
+        lsp2a(&lspq, &mut a);
+        self.lsplast = lspq;
+        // Pitch taps and gain
+        let mut bq = [0.0; 3];
+        pp3dec(bs.bqidx as usize, &mut bq);
+        let g = gaindec(
+            bs.gidx as usize,
+            &mut self.lgpm,
+            &mut self.prevlg,
+            self.lev.level,
+            &mut self.nggalgc,
         );
-        lsp2a(&raw mut lspq as *mut Float, &raw mut a as *mut Float);
-        Fcopy(
-            &raw mut (*ds).lsplast as *mut Float,
-            &raw mut lspq as *mut Float,
-            LPCO,
-        );
-        bv16_pp3dec(bs.bqidx, &raw mut bq as *mut Float);
-        gainq = gaindec(
-            &raw mut lgq,
-            bs.gidx,
-            &raw mut (*ds).lgpm as *mut Float,
-            &raw mut (*ds).prevlg as *mut Float,
-            (*ds).level,
-            &raw mut (*ds).nggalgc,
-            &raw mut lg_el,
-        );
-        Fcopy(
-            &raw mut ltsym as *mut Float,
-            &raw mut (*ds).ltsym as *mut Float,
-            LTMOFF,
-        );
-        Fcopy(
-            &raw mut xq as *mut Float,
-            &raw mut (*ds).xq as *mut Float,
-            XQOFF,
-        );
-        excdec_w_LT_synth(
-            &raw mut ltsym as *mut Float,
-            &raw mut bs.qvidx as *mut int16_t,
-            gainq,
-            &raw mut bq as *mut Float,
-            pp,
-            &raw const bv16_cccb as *const Float,
-            &raw mut E,
-        );
-        (*ds).E = E;
+
+        // The excitation, with long-term synthesis and codevector scaling,
+        // then LPC synthesis
+        let mut ltsym = [0.0; LTMOFF + FRSZ];
+        ltsym[..LTMOFF].copy_from_slice(&self.ltsym);
+        let mut xq = [0.0; LXQ];
+        xq[..XQOFF].copy_from_slice(&self.xq);
+        self.e = excdec_w_lt_synth(&mut ltsym, &bs.qvidx, g.gain, &bq, pp as usize, &bv16_cccb);
         apfilter(
-            &raw mut a as *mut Float,
-            LPCO,
-            (&raw mut ltsym as *mut Float).offset(LTMOFF as isize),
-            (&raw mut xq as *mut Float).offset(XQOFF as isize),
-            FRSZ,
-            &raw mut (*ds).stsym as *mut Float,
-            1 as int16_t,
+            &a,
+            &ltsym[LTMOFF..],
+            &mut xq[XQOFF..],
+            &mut self.stsym,
+            true,
         );
-        (*ds).pp_last = pp;
-        Fcopy(
-            &raw mut (*ds).xq as *mut Float,
-            (&raw mut xq as *mut Float).offset(FRSZ as isize),
-            XQOFF,
-        );
-        Fcopy(
-            &raw mut (*ds).ltsym as *mut Float,
-            (&raw mut ltsym as *mut Float).offset(FRSZ as isize),
-            LTMOFF,
-        );
-        Fcopy(
-            &raw mut (*ds).bq_last as *mut Float,
-            &raw mut bq as *mut Float,
-            3 as ::core::ffi::c_int,
-        );
+
+        // Update the state
+        self.pp_last = pp;
+        self.xq.copy_from_slice(&xq[FRSZ..FRSZ + XQOFF]);
+        self.ltsym.copy_from_slice(&ltsym[FRSZ..FRSZ + LTMOFF]);
+        self.bq_last = bq;
         estlevel(
-            lg_el,
-            &raw mut (*ds).level,
-            &raw mut (*ds).lmax,
-            &raw mut (*ds).lmin,
-            &raw mut (*ds).lmean,
-            &raw mut (*ds).x1,
-            (*ds).ngfae,
-            (*ds).nggalgc,
-            &raw mut (*ds).estl_alpha_min,
+            g.lg_el,
+            &mut self.lev,
+            self.ngfae,
+            self.nggalgc,
+            &mut self.estl_alpha_min,
         );
-        postfilter(
-            &raw mut xq as *mut Float,
-            pp as ::core::ffi::c_int,
-            &raw mut (*ds).ma_a,
-            &raw mut (*ds).b_prv as *mut Float,
-            &raw mut (*ds).pp_prv,
-            &raw mut xpf as *mut Float,
-        );
-        F2s(
-            amp.offset(outlen as isize) as *mut int16_t,
-            &raw mut xpf as *mut Float,
-            FRSZ,
-        );
-        Fcopy(
-            &raw mut (*ds).atplc as *mut Float,
-            &raw mut a as *mut Float,
-            LPCO + 1 as ::core::ffi::c_int,
-        );
-        bss = bq[0 as ::core::ffi::c_int as usize]
-            + bq[1 as ::core::ffi::c_int as usize]
-            + bq[2 as ::core::ffi::c_int as usize];
-        if bss > 1.0f64 {
-            bss = 1.0f64 as Float;
-        } else if bss < 0.0f64 {
-            bss = 0.0f64 as Float;
+
+        // Adaptive postfiltering
+        let mut xpf = [0.0; FRSZ];
+        self.postfilter(&xq, c_int::from(pp), &mut xpf);
+        f2s(amp, &xpf);
+        self.atplc = a;
+        let bss = (bq[0] + bq[1] + bq[2]).clamp(0.0, 1.0);
+        self.per = 0.5 * self.per + 0.5 * bss;
+    }
+
+    /// The postfilter on the decoded signal `xq`, with the state's
+    /// postfilter fields
+    pub(crate) fn postfilter(&mut self, xq: &[Float], pp: c_int, e: &mut [Float]) {
+        let mut pf = Postfilter {
+            ma_a: self.ma_a,
+            b_prv: self.b_prv,
+            pp_prv: self.pp_prv,
+        };
+        postfilter(xq, pp, &mut pf, e);
+        (self.ma_a, self.b_prv, self.pp_prv) = (pf.ma_a, pf.b_prv, pf.pp_prv);
+    }
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv16_decode_init`: initialize the state `s`, allocated
+/// with malloc if null; null if that fails.
+///
+/// # Safety
+///
+/// `s` must be null or point to writable memory for a state.
+#[export_name = "bv16_decode_init"]
+pub unsafe extern "C" fn c_decode_init(s: *mut Bv16DecodeState) -> *mut Bv16DecodeState {
+    let s = if s.is_null() {
+        malloc(size_of::<Bv16DecodeState>()).cast::<Bv16DecodeState>()
+    } else {
+        s
+    };
+    if !s.is_null() {
+        s.write(Bv16DecodeState::new());
+    }
+    s
+}
+
+/// The C library's `bv16_decode_new`: a new state allocated with malloc,
+/// null if that fails.
+///
+/// # Safety
+///
+/// The state must be freed with `bv16_decode_free`.
+#[export_name = "bv16_decode_new"]
+pub unsafe extern "C" fn c_decode_new() -> *mut Bv16DecodeState {
+    c_decode_init(ptr::null_mut())
+}
+
+/// The C library's `bv16_decode`: decode the `len` bytes of `inp` into
+/// `amp`; return the number of samples written. Only whole frames are
+/// decoded (C read beyond `inp` for a partial one).
+///
+/// # Safety
+///
+/// `s` must point to an initialized state, `inp` be valid for `len` bytes
+/// and `amp` for `len * 4` samples.
+#[export_name = "bv16_decode"]
+pub unsafe extern "C" fn c_decode(
+    s: *mut Bv16DecodeState,
+    amp: *mut i16,
+    inp: *const u8,
+    len: c_int,
+) -> c_int {
+    let frames = len.max(0) / FRAME_BYTES as c_int;
+    let inp = slice(inp, frames * FRAME_BYTES as c_int);
+    let amp = slice_mut(amp, frames * FRSZ as c_int);
+    (*s).decode(amp, inp) as c_int
+}
+
+/// The C library's `bv16_decode_release`: nothing to release.
+///
+/// # Safety
+///
+/// None: `s` is not used.
+#[export_name = "bv16_decode_release"]
+pub unsafe extern "C" fn c_decode_release(_s: *mut Bv16DecodeState) -> c_int {
+    0
+}
+
+/// The C library's `bv16_decode_free`.
+///
+/// # Safety
+///
+/// `s` must be null or a state from malloc (`bv16_decode_new`, or
+/// `bv16_decode_init` with null), not used afterwards.
+#[export_name = "bv16_decode_free"]
+pub unsafe extern "C" fn c_decode_free(s: *mut Bv16DecodeState) -> c_int {
+    crate::ffi::free(s.cast());
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::mem::offset_of;
+
+    /// The layout of the C struct, from offsetof() on the C header: C
+    /// programs can use the fields
+    #[test]
+    fn layout_matches_c() {
+        assert_eq!(size_of::<Bv16DecodeState>(), 3144);
+        for (name, offset, c_offset) in [
+            ("stsym", offset_of!(Bv16DecodeState, stsym), 0),
+            ("ltsym", offset_of!(Bv16DecodeState, ltsym), 64),
+            ("lsppm", offset_of!(Bv16DecodeState, lsppm), 1168),
+            ("lgpm", offset_of!(Bv16DecodeState, lgpm), 1680),
+            ("lsplast", offset_of!(Bv16DecodeState, lsplast), 1744),
+            ("prevlg", offset_of!(Bv16DecodeState, prevlg), 1808),
+            (
+                "lmax",
+                offset_of!(Bv16DecodeState, lev) + offset_of!(Level, lmax),
+                1824,
+            ),
+            (
+                "lmin",
+                offset_of!(Bv16DecodeState, lev) + offset_of!(Level, lmin),
+                1832,
+            ),
+            (
+                "lmean",
+                offset_of!(Bv16DecodeState, lev) + offset_of!(Level, lmean),
+                1840,
+            ),
+            (
+                "x1",
+                offset_of!(Bv16DecodeState, lev) + offset_of!(Level, x1),
+                1848,
+            ),
+            (
+                "level",
+                offset_of!(Bv16DecodeState, lev) + offset_of!(Level, level),
+                1856,
+            ),
+            ("pp_last", offset_of!(Bv16DecodeState, pp_last), 1864),
+            ("ngfae", offset_of!(Bv16DecodeState, ngfae), 1866),
+            ("bq_last", offset_of!(Bv16DecodeState, bq_last), 1872),
+            ("nggalgc", offset_of!(Bv16DecodeState, nggalgc), 1896),
+            (
+                "estl_alpha_min",
+                offset_of!(Bv16DecodeState, estl_alpha_min),
+                1904,
+            ),
+            ("cfecount", offset_of!(Bv16DecodeState, cfecount), 1912),
+            ("idum", offset_of!(Bv16DecodeState, idum), 1916),
+            ("E", offset_of!(Bv16DecodeState, e), 1920),
+            ("per", offset_of!(Bv16DecodeState, per), 1928),
+            ("atplc", offset_of!(Bv16DecodeState, atplc), 1936),
+            ("ma_a", offset_of!(Bv16DecodeState, ma_a), 2008),
+            ("b_prv", offset_of!(Bv16DecodeState, b_prv), 2016),
+            ("xq", offset_of!(Bv16DecodeState, xq), 2032),
+            ("pp_prv", offset_of!(Bv16DecodeState, pp_prv), 3136),
+        ] {
+            assert_eq!(offset, c_offset, "offset of {name}");
         }
-        (*ds).per = 0.5f64 * (*ds).per + 0.5f64 * bss;
-        outlen += FRSZ;
-        ii += 10 as ::core::ffi::c_int;
     }
-    return outlen;
 }
-#[no_mangle]
-pub unsafe extern "C" fn bv16_decode_new() -> *mut bv16_decode_state_t {
-    let mut s: *mut bv16_decode_state_t = ::core::ptr::null_mut::<bv16_decode_state_t>();
-    s = malloc(::core::mem::size_of::<bv16_decode_state_t>() as size_t) as *mut bv16_decode_state_t;
-    if s.is_null() {
-        return ::core::ptr::null_mut::<bv16_decode_state_t>();
-    }
-    bv16_decode_init(s);
-    return s;
-}
-#[no_mangle]
-pub unsafe extern "C" fn bv16_decode_release(
-    mut s: *mut bv16_decode_state_t,
-) -> ::core::ffi::c_int {
-    return 0 as ::core::ffi::c_int;
-}
-#[no_mangle]
-pub unsafe extern "C" fn bv16_decode_free(mut s: *mut bv16_decode_state_t) -> ::core::ffi::c_int {
-    free(s as *mut ::core::ffi::c_void);
-    return 0 as ::core::ffi::c_int;
-}
-pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
-pub const FRSZ: ::core::ffi::c_int = 40 as ::core::ffi::c_int;
-pub const MAXPP: ::core::ffi::c_int = 137 as ::core::ffi::c_int;
-pub const MINPP: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const LGPORDER: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const LSPPORDER: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const estl_alpha: ::core::ffi::c_double = 4095.0f64 / 4096.0f64;
-pub const Nfdm: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
-pub const XQOFF: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const LTMOFF: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;

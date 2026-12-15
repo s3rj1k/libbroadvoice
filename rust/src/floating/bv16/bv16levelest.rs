@@ -5,11 +5,11 @@ use super::bv16cnst::{
 };
 use crate::floating::common::typedef::Float;
 
-/// The level estimator's state (fields of the encoder and decoder states)
+/// The level estimator's state: consecutive fields of the encoder and
+/// decoder states, in their order
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Level {
-    /// Estimated input level
-    pub level: Float,
     /// Running maximum of the log-gain
     pub lmax: Float,
     /// Running minimum of the log-gain
@@ -18,6 +18,8 @@ pub struct Level {
     pub lmean: Float,
     /// Running average of the log-gains above the threshold
     pub x1: Float,
+    /// Estimated input level
+    pub level: Float,
 }
 
 /// Update the level estimate `l` with the log-gain `lg`; return the

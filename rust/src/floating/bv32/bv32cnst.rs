@@ -118,3 +118,33 @@ pub const MPR1: Float = 1.0 - MPDTH;
 pub const MPR2: Float = 1.0 + MPDTH;
 /// Decimation factor of the coarse pitch search
 pub const DECF: usize = 8;
+
+/// LPC analysis window size
+pub const WINSZ: usize = 160;
+/// High-pass filter order
+pub const HPO: usize = 2;
+/// Long-term noise feedback filter weight
+pub const LTWFL: Float = 0.5;
+/// Threshold of the minimum excitation energy
+pub const TMINE: Float = SFRSZ as Float * 0.25;
+/// De-emphasis filter order, and its coefficients in concealment
+pub const PFO: usize = 1;
+pub const PEAPFC: Float = 0.75;
+pub const PEAZFC: Float = 0.5;
+/// Frames the gain change limiter holds before releasing for level
+/// convergence
+pub const LEVEL_CONVERGENCE_TIME: i16 = 100;
+
+// Packet loss concealment
+pub const SCPLCGMIN: Float = 0.1;
+pub const SCPLCGMAX: Float = 0.9;
+pub const PEPLCGMIN: Float = 0.5;
+pub const PEPLCGMAX: Float = 0.9;
+pub const SCPLCG_B: Float = (SCPLCGMIN - SCPLCGMAX) / (PEPLCGMAX - PEPLCGMIN);
+pub const SCPLCG_A: Float = SCPLCGMIN - SCPLCG_B * PEPLCGMAX;
+/// Lost frames before attenuation, and frames of attenuation
+pub const HOLDPLCG: i16 = 8;
+pub const ATTNPLCG: i16 = 50;
+pub const ATTNFACPLCG: Float = 1.0 / ATTNPLCG as Float;
+/// Subframes of a concealed frame
+pub const FECNSF: usize = 2;

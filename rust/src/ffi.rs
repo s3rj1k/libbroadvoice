@@ -6,6 +6,10 @@ use core::ffi::{c_char, c_int};
 extern "C" {
     /// libc's printf: the library's warnings go to stdout as in C
     pub(crate) fn printf(format: *const c_char, ...) -> c_int;
+    /// libc's allocator: the codec states are allocated and freed as in C,
+    /// so C callers and allocation fault injection see the same calls
+    pub(crate) fn malloc(size: usize) -> *mut core::ffi::c_void;
+    pub(crate) fn free(p: *mut core::ffi::c_void);
 }
 
 /// The `len` elements at `p` as a slice; empty if `len <= 0` or `p` is null

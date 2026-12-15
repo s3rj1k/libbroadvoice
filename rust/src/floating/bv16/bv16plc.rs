@@ -1,209 +1,105 @@
-extern "C" {
-    fn sqrt(__x: ::core::ffi::c_double) -> ::core::ffi::c_double;
-    fn apfilter(
-        a: *const Float,
-        m: ::core::ffi::c_int,
-        x: *mut Float,
-        y: *mut Float,
-        lg: ::core::ffi::c_int,
-        mem: *mut Float,
-        update: int16_t,
-    );
-    fn estlevel(
-        lg: Float,
-        level: *mut Float,
-        lmax: *mut Float,
-        lmin: *mut Float,
-        lmean: *mut Float,
-        x1: *mut Float,
-        ngfae: int16_t,
-        nggalgc: int16_t,
-        estl_alpha_min: *mut Float,
-    ) -> Float;
-    fn gainplc(E: Float, lgeqm: *mut Float, lgqm: *mut Float);
-    fn lspplc(lspq: *mut Float, lsppm: *mut Float);
-    fn Fcopy(y: *mut Float, x: *mut Float, size: ::core::ffi::c_int);
-    fn F2s(s: *mut int16_t, f: *mut Float, size: ::core::ffi::c_int);
-    fn postfilter(
-        s: *mut Float,
-        pp: ::core::ffi::c_int,
-        ma_a: *mut Float,
-        b_prv: *mut Float,
-        pp_prv: *mut ::core::ffi::c_int,
-        e: *mut Float,
-    );
+//! Ported from src/floating/bv16/bv16plc.c: BV16 packet loss concealment.
+
+use super::bv16cnst::{
+    ATTNFACPLCG, ATTNPLCG, FRSZ, HOLDPLCG, LTMOFF, LXQ, SCPLCGMAX, SCPLCGMIN, SCPLCG_A, SCPLCG_B,
+    XQOFF,
+};
+use super::bv16decoder::Bv16DecodeState;
+use super::bv16gaindec::gainplc;
+use super::bv16levelest::estlevel;
+use super::bv16lspdec::lspplc;
+use crate::ffi::slice_mut;
+use crate::floating::common::allpole::apfilter;
+use crate::floating::common::typedef::Float;
+use crate::floating::common::utility::f2s;
+use core::ffi::c_int;
+
+impl Bv16DecodeState {
+    /// Conceal a lost frame into `amp` (FRSZ samples): random excitation
+    /// scaled by the periodicity through the last frame's filters,
+    /// attenuated over long losses; return FRSZ
+    pub fn fillin(&mut self, amp: &mut [i16]) -> usize {
+        let mut d = [0.0; LTMOFF + FRSZ];
+        d[..LTMOFF].copy_from_slice(&self.ltsym);
+        let mut xq = [0.0; LXQ];
+        xq[..XQOFF].copy_from_slice(&self.xq);
+
+        // Count the consecutive lost frames
+        if self.cfecount < HOLDPLCG + ATTNPLCG - 1 {
+            self.cfecount += 1;
+        }
+        self.ngfae = 0;
+
+        // Unscaled random excitation
+        let mut r = [0.0; FRSZ];
+        let mut e = 0.0;
+        for r in &mut r {
+            self.idum = self.idum.wrapping_mul(1664525).wrapping_add(1013904223);
+            *r = Float::from(self.idum >> 16) - 32767.0;
+            e += *r * *r;
+        }
+        // Its scaling
+        let scplcg = (SCPLCG_A + SCPLCG_B * self.per).clamp(SCPLCGMIN, SCPLCGMAX);
+        let gain = scplcg * (self.e / e).sqrt();
+
+        // Long-term synthesis
+        let pp = self.pp_last as usize;
+        for (n, &r) in r.iter().enumerate() {
+            let k = LTMOFF + n;
+            d[k] = gain * r;
+            d[k] += self.bq_last[0] * d[k + 1 - pp];
+            d[k] += self.bq_last[1] * d[k - pp];
+            d[k] += self.bq_last[2] * d[k - pp - 1];
+        }
+        // Short-term synthesis
+        apfilter(
+            &self.atplc,
+            &d[LTMOFF..],
+            &mut xq[XQOFF..],
+            &mut self.stsym,
+            true,
+        );
+        self.ltsym.copy_from_slice(&d[FRSZ..FRSZ + LTMOFF]);
+
+        // The LSP and gain predictors, and the level estimate
+        lspplc(&self.lsplast, &mut self.lsppm);
+        gainplc(self.e, &mut self.lgpm, &mut self.prevlg);
+        estlevel(
+            self.prevlg[0],
+            &mut self.lev,
+            self.ngfae,
+            self.nggalgc,
+            &mut self.estl_alpha_min,
+        );
+
+        // Attenuation during long losses
+        if self.cfecount >= HOLDPLCG {
+            let gain = 1.0 - ATTNFACPLCG * Float::from(self.cfecount - (HOLDPLCG - 1));
+            for b in &mut self.bq_last {
+                *b *= gain;
+            }
+            self.e *= gain * gain;
+        }
+
+        // Adaptive postfiltering
+        let mut s = [0.0; FRSZ];
+        self.postfilter(&xq, c_int::from(self.pp_last), &mut s);
+        f2s(amp, &s);
+        self.xq.copy_from_slice(&xq[FRSZ..FRSZ + XQOFF]);
+        FRSZ
+    }
 }
-pub type __int16_t = i16;
-pub type __uint32_t = u32;
-pub type int16_t = __int16_t;
-pub type uint32_t = __uint32_t;
-pub type Float = ::core::ffi::c_double;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct bv16_decode_state_s {
-    pub stsym: [Float; 8],
-    pub ltsym: [Float; 138],
-    pub lsppm: [Float; 64],
-    pub lgpm: [Float; 8],
-    pub lsplast: [Float; 8],
-    pub prevlg: [Float; 2],
-    pub lmax: Float,
-    pub lmin: Float,
-    pub lmean: Float,
-    pub x1: Float,
-    pub level: Float,
-    pub pp_last: int16_t,
-    pub ngfae: int16_t,
-    pub bq_last: [Float; 3],
-    pub nggalgc: int16_t,
-    pub estl_alpha_min: Float,
-    pub cfecount: int16_t,
-    pub idum: uint32_t,
-    pub E: Float,
-    pub per: Float,
-    pub atplc: [Float; 9],
-    pub ma_a: Float,
-    pub b_prv: [Float; 2],
-    pub xq: [Float; 138],
-    pub pp_prv: ::core::ffi::c_int,
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv16_fillin`: conceal a lost frame into `amp`; return
+/// the number of samples written, always one frame (`len` is not used).
+///
+/// # Safety
+///
+/// `s` must point to an initialized state and `amp` be valid for FRSZ
+/// samples.
+#[export_name = "bv16_fillin"]
+pub unsafe extern "C" fn c_fillin(s: *mut Bv16DecodeState, amp: *mut i16, _len: c_int) -> c_int {
+    (*s).fillin(slice_mut(amp, FRSZ as c_int)) as c_int
 }
-pub type bv16_decode_state_t = bv16_decode_state_s;
-pub const LPCO: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn bv16_fillin(
-    mut ds: *mut bv16_decode_state_t,
-    mut amp: *mut int16_t,
-    mut len: ::core::ffi::c_int,
-) -> ::core::ffi::c_int {
-    let mut n: ::core::ffi::c_int = 0;
-    let mut r: [Float; 40] = [0.; 40];
-    let mut E: Float = 0.;
-    let mut gain: Float = 0.;
-    let mut scplcg: Float = 0.;
-    let mut xq: [Float; 178] = [0.; 178];
-    let mut s: [Float; 40] = [0.; 40];
-    let mut d: [Float; 178] = [0.; 178];
-    let mut sq: *mut Float = ::core::ptr::null_mut::<Float>();
-    Fcopy(
-        &raw mut d as *mut Float,
-        &raw mut (*ds).ltsym as *mut Float,
-        LTMOFF,
-    );
-    Fcopy(
-        &raw mut xq as *mut Float,
-        &raw mut (*ds).xq as *mut Float,
-        XQOFF,
-    );
-    sq = (&raw mut xq as *mut Float).offset(XQOFF as isize);
-    if ((*ds).cfecount as ::core::ffi::c_int) < HoldPLCG + AttnPLCG - 1 as ::core::ffi::c_int {
-        (*ds).cfecount += 1;
-    }
-    (*ds).ngfae = 0 as int16_t;
-    E = 0.0f64 as Float;
-    n = 0 as ::core::ffi::c_int;
-    while n < FRSZ {
-        (*ds).idum = (1664525 as ::core::ffi::c_long * (*ds).idum as ::core::ffi::c_long
-            + 1013904223 as ::core::ffi::c_long) as uint32_t;
-        r[n as usize] = (((*ds).idum >> 16 as ::core::ffi::c_int) as ::core::ffi::c_double
-            - 32767.0f64) as Float;
-        E += r[n as usize] * r[n as usize];
-        n += 1;
-    }
-    scplcg = ScPLCG_a + ScPLCG_b * (*ds).per;
-    if scplcg > ScPLCGmax {
-        scplcg = ScPLCGmax as Float;
-    } else if scplcg < ScPLCGmin {
-        scplcg = ScPLCGmin as Float;
-    }
-    gain = (scplcg as ::core::ffi::c_double
-        * sqrt((*ds).E as ::core::ffi::c_double / E as ::core::ffi::c_double)) as Float;
-    n = 0 as ::core::ffi::c_int;
-    while n < FRSZ {
-        d[(LTMOFF + n) as usize] = gain * r[n as usize];
-        d[(LTMOFF + n) as usize] += (*ds).bq_last[0 as ::core::ffi::c_int as usize]
-            * d[(LTMOFF + n - (*ds).pp_last as ::core::ffi::c_int + 1 as ::core::ffi::c_int)
-                as usize];
-        d[(LTMOFF + n) as usize] += (*ds).bq_last[1 as ::core::ffi::c_int as usize]
-            * d[(LTMOFF + n - (*ds).pp_last as ::core::ffi::c_int) as usize];
-        d[(LTMOFF + n) as usize] += (*ds).bq_last[2 as ::core::ffi::c_int as usize]
-            * d[(LTMOFF + n - (*ds).pp_last as ::core::ffi::c_int - 1 as ::core::ffi::c_int)
-                as usize];
-        n += 1;
-    }
-    apfilter(
-        &raw mut (*ds).atplc as *mut Float,
-        LPCO,
-        (&raw mut d as *mut Float).offset(LTMOFF as isize),
-        sq,
-        FRSZ,
-        &raw mut (*ds).stsym as *mut Float,
-        1 as int16_t,
-    );
-    Fcopy(
-        &raw mut (*ds).ltsym as *mut Float,
-        (&raw mut d as *mut Float).offset(FRSZ as isize),
-        LTMOFF,
-    );
-    lspplc(
-        &raw mut (*ds).lsplast as *mut Float,
-        &raw mut (*ds).lsppm as *mut Float,
-    );
-    gainplc(
-        (*ds).E,
-        &raw mut (*ds).lgpm as *mut Float,
-        &raw mut (*ds).prevlg as *mut Float,
-    );
-    estlevel(
-        (*ds).prevlg[0 as ::core::ffi::c_int as usize],
-        &raw mut (*ds).level,
-        &raw mut (*ds).lmax,
-        &raw mut (*ds).lmin,
-        &raw mut (*ds).lmean,
-        &raw mut (*ds).x1,
-        (*ds).ngfae,
-        (*ds).nggalgc,
-        &raw mut (*ds).estl_alpha_min,
-    );
-    if (*ds).cfecount as ::core::ffi::c_int >= HoldPLCG {
-        gain = 1.0f64
-            - AttnFacPLCG
-                * ((*ds).cfecount as ::core::ffi::c_int - (HoldPLCG - 1 as ::core::ffi::c_int))
-                    as Float;
-        (*ds).bq_last[0 as ::core::ffi::c_int as usize] =
-            gain * (*ds).bq_last[0 as ::core::ffi::c_int as usize];
-        (*ds).bq_last[1 as ::core::ffi::c_int as usize] =
-            gain * (*ds).bq_last[1 as ::core::ffi::c_int as usize];
-        (*ds).bq_last[2 as ::core::ffi::c_int as usize] =
-            gain * (*ds).bq_last[2 as ::core::ffi::c_int as usize];
-        (*ds).E = gain * gain * (*ds).E;
-    }
-    postfilter(
-        &raw mut xq as *mut Float,
-        (*ds).pp_last as ::core::ffi::c_int,
-        &raw mut (*ds).ma_a,
-        &raw mut (*ds).b_prv as *mut Float,
-        &raw mut (*ds).pp_prv,
-        &raw mut s as *mut Float,
-    );
-    F2s(amp, &raw mut s as *mut Float, FRSZ);
-    Fcopy(
-        &raw mut (*ds).xq as *mut Float,
-        (&raw mut xq as *mut Float).offset(FRSZ as isize),
-        XQOFF,
-    );
-    return FRSZ;
-}
-pub const FRSZ: ::core::ffi::c_int = 40 as ::core::ffi::c_int;
-pub const MAXPP: ::core::ffi::c_int = 137 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const ScPLCGmin: ::core::ffi::c_double = 0.1f64;
-pub const ScPLCGmax: ::core::ffi::c_double = 0.9f64;
-pub const PePLCGmin: ::core::ffi::c_double = 0.5f64;
-pub const PePLCGmax: ::core::ffi::c_double = 0.9f64;
-pub const ScPLCG_b: ::core::ffi::c_double = (ScPLCGmin - ScPLCGmax) / (PePLCGmax - PePLCGmin);
-pub const ScPLCG_a: ::core::ffi::c_double = ScPLCGmin - ScPLCG_b * PePLCGmax;
-pub const HoldPLCG: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const AttnPLCG: ::core::ffi::c_int = 50 as ::core::ffi::c_int;
-pub const AttnFacPLCG: Float = 1.0f64 / AttnPLCG as Float;
-pub const XQOFF: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const LTMOFF: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;

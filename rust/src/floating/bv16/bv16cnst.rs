@@ -122,3 +122,22 @@ pub const SMDTH1: Float = 1.0 - SMDTH;
 pub const SMDTH2: Float = 1.0 + SMDTH;
 pub const MPR1: Float = 1.0 - MPDTH;
 pub const MPR2: Float = 1.0 + MPDTH;
+
+/// LPC analysis window size
+pub const WINSZ: usize = 160;
+/// High-pass filter order
+pub const HPO: usize = 2;
+/// Long-term noise feedback filter weight
+pub const LTWFL: Float = 0.5;
+
+// Packet loss concealment
+pub const SCPLCGMIN: Float = 0.1;
+pub const SCPLCGMAX: Float = 0.9;
+pub const PEPLCGMIN: Float = 0.5;
+pub const PEPLCGMAX: Float = 0.9;
+pub const SCPLCG_B: Float = (SCPLCGMIN - SCPLCGMAX) / (PEPLCGMAX - PEPLCGMIN);
+pub const SCPLCG_A: Float = SCPLCGMIN - SCPLCG_B * PEPLCGMAX;
+/// Lost frames before attenuation, and frames of attenuation
+pub const HOLDPLCG: i16 = 8;
+pub const ATTNPLCG: i16 = 50;
+pub const ATTNFACPLCG: Float = 1.0 / ATTNPLCG as Float;

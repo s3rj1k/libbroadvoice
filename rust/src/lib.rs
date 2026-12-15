@@ -1,17 +1,12 @@
 //! broadvoice - a library for the BroadVoice 16 and 32 codecs
 //!
-//! The C library, transpiled to Rust by c2rust (tools/transpile.sh): one
-//! module per C file, with the C library's exported names and signatures
-//! (#[no_mangle] extern "C"), so it builds into a libbroadvoice with the
-//! same C ABI. The modules are still the unsafe, mechanical translation; they
-//! are rewritten into idiomatic Rust one by one, tested against the
-//! original C test suite (see README.md).
-#![allow(dead_code)]
-#![allow(non_camel_case_types)]
-#![allow(non_snake_case)]
-#![allow(non_upper_case_globals)]
-#![allow(unused_assignments)]
-#![allow(unused_mut)]
+//! Started as the C library transpiled by c2rust (tools/transpile.sh), one
+//! module per C file, and since rewritten into safe Rust: each module has
+//! safe functions on slices and state types (`Bv16EncodeState::encode`,
+//! `apfilter`, ...), and thin `unsafe extern "C"` wrappers exported under the
+//! C library's names and signatures, so the crate builds into a
+//! libbroadvoice with the same C ABI, tested with the original C test suite
+//! (see README.md). The tables are still c2rust's output: read-only data.
 
 mod ffi;
 
