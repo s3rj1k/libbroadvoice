@@ -1,114 +1,93 @@
-pub type Float = ::core::ffi::c_double;
-pub const FRSZ: ::core::ffi::c_int = 80 as ::core::ffi::c_int;
-pub const MAXPP: ::core::ffi::c_int = 265 as ::core::ffi::c_int;
-pub const MINPP: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const XOFF: ::core::ffi::c_int = MAXPP1;
-pub const FS: ::core::ffi::c_int = XOFF + 1 as ::core::ffi::c_int;
-pub const FE: ::core::ffi::c_int = XOFF + FRSZ;
-pub const DEV: ::core::ffi::c_int = 6 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_refinepitch(
-    mut x: *mut Float,
-    mut cpp: ::core::ffi::c_int,
-    mut ppt: *mut Float,
-) -> ::core::ffi::c_int {
-    let mut cor: Float = 0.;
-    let mut cor2: Float = 0.;
-    let mut energy: Float = 0.;
-    let mut cormax: Float = 0.;
-    let mut cor2max: Float = 0.;
-    let mut energymax: Float = 0.;
-    let mut fp0: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp2: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp3: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut lb: ::core::ffi::c_int = 0;
-    let mut ub: ::core::ffi::c_int = 0;
-    let mut pp: ::core::ffi::c_int = 0;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut j: ::core::ffi::c_int = 0;
-    if cpp >= MAXPP {
-        cpp = MAXPP - 1 as ::core::ffi::c_int;
+//! Ported from src/floating/bv32/bv32fine_pitch.c: pitch period
+//! refinement.
+
+use super::bv32cnst::{FRSZ, LX, MAXPP, MINPP, XOFF};
+use crate::ffi::slice;
+use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
+
+/// Search range around the coarse pitch period
+const DEV: usize = 6;
+
+/// Refine the coarse pitch period `cpp` on the signal `x` (LX: the
+/// memory, then the frame at XOFF), searching within DEV of it for the
+/// highest normalized correlation. Return the refined pitch period and its
+/// optimal single-tap predictor gain.
+pub fn refinepitch(x: &[Float], cpp: c_int) -> (usize, Float) {
+    let x = &x[..LX];
+    let cpp = cpp.clamp(MINPP as c_int, MAXPP as c_int - 1) as usize;
+    // The search range; MAXPP itself is never selected
+    let lb = cpp.saturating_sub(DEV).max(MINPP);
+    let ub = (cpp + DEV).min(MAXPP - 1);
+
+    // Start the search from the lower bound
+    let frame = &x[XOFF..XOFF + FRSZ];
+    let mut cor = 0.0;
+    let mut energy = 0.0;
+    for (j, &f) in frame.iter().enumerate() {
+        let d = x[XOFF - lb + j];
+        energy += d * d;
+        cor += f * d;
     }
-    if cpp < MINPP {
-        cpp = MINPP;
-    }
-    lb = cpp - DEV;
-    if lb < MINPP {
-        lb = MINPP;
-    }
-    ub = cpp + DEV;
-    if ub >= MAXPP {
-        ub = MAXPP - 1 as ::core::ffi::c_int;
-    }
-    i = lb;
-    fp0 = x
-        .offset(FS as isize)
-        .offset(-(1 as ::core::ffi::c_int as isize));
-    fp1 = x
-        .offset(FS as isize)
-        .offset(-(1 as ::core::ffi::c_int as isize))
-        .offset(-(i as isize));
-    energy = 0.0f64 as Float;
-    cor = energy;
-    j = 0 as ::core::ffi::c_int;
-    while j < FE - FS + 1 as ::core::ffi::c_int {
-        energy += *fp1 * *fp1;
-        let fresh0 = fp0;
-        fp0 = fp0.offset(1);
-        let fresh1 = fp1;
-        fp1 = fp1.offset(1);
-        cor += *fresh0 * *fresh1;
-        j += 1;
-    }
-    pp = i;
-    cormax = cor;
-    cor2max = cor * cor;
-    energymax = energy;
-    fp0 = x
-        .offset(FE as isize)
-        .offset(-(lb as isize))
-        .offset(-(1 as ::core::ffi::c_int as isize));
-    fp1 = x
-        .offset(FS as isize)
-        .offset(-(lb as isize))
-        .offset(-(2 as ::core::ffi::c_int as isize));
-    i = lb + 1 as ::core::ffi::c_int;
-    while i <= ub {
-        fp2 = x
-            .offset(FS as isize)
-            .offset(-(1 as ::core::ffi::c_int as isize));
-        fp3 = x
-            .offset(FS as isize)
-            .offset(-(i as isize))
-            .offset(-(1 as ::core::ffi::c_int as isize));
-        cor = 0.0f64 as Float;
-        j = 0 as ::core::ffi::c_int;
-        while j < FE - FS + 1 as ::core::ffi::c_int {
-            let fresh2 = fp2;
-            fp2 = fp2.offset(1);
-            let fresh3 = fp3;
-            fp3 = fp3.offset(1);
-            cor += *fresh2 * *fresh3;
-            j += 1;
+    let mut pp = lb;
+    let mut cormax = cor;
+    let mut cor2max = cor * cor;
+    let mut energymax = energy;
+    for i in lb + 1..=ub {
+        let mut cor = 0.0;
+        for (j, &f) in frame.iter().enumerate() {
+            cor += f * x[XOFF - i + j];
         }
-        cor2 = cor * cor;
-        energy += *fp1 * *fp1 - *fp0 * *fp0;
-        fp0 = fp0.offset(-1);
-        fp1 = fp1.offset(-1);
+        let cor2 = cor * cor;
+        // Slide the energy window one sample back
+        let (enter, leave) = (x[XOFF - i], x[XOFF + FRSZ - i]);
+        energy += enter * enter - leave * leave;
         if cor2 * energymax > cor2max * energy {
             pp = i;
             cormax = cor;
             cor2max = cor2;
             energymax = energy;
         }
-        i += 1;
     }
-    *ppt = (if energymax != 0 as ::core::ffi::c_int as Float {
-        cormax as ::core::ffi::c_double / energymax as ::core::ffi::c_double
+    let ppt = if energymax != 0.0 {
+        cormax / energymax
     } else {
-        0.0f64
-    }) as Float;
-    return pp;
+        0.0
+    };
+    (pp, ppt)
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_refinepitch`.
+///
+/// # Safety
+///
+/// `x` must be valid for LX elements, `ppt` for one.
+#[export_name = "bv32_refinepitch"]
+pub unsafe extern "C" fn c_refinepitch(x: *mut Float, cpp: c_int, ppt: *mut Float) -> c_int {
+    let (pp, t) = refinepitch(slice(x, LX as c_int), cpp);
+    *ppt = t;
+    pp as c_int
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_period_near_the_coarse_one() {
+        // A pulse train of period 50 with some shape
+        let x: Vec<Float> = (0..LX)
+            .map(|n| match n % 50 {
+                0 => 1000.0,
+                1 => -400.0,
+                2 => 150.0,
+                _ => 0.0,
+            })
+            .collect();
+        let (pp, ppt) = refinepitch(&x, 49);
+        assert_eq!(pp, 50);
+        assert!((ppt - 1.0).abs() < 1e-9, "{ppt}");
+    }
 }

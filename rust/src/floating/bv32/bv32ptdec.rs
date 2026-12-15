@@ -1,18 +1,25 @@
-extern "C" {
-    static bv32_pp9cb: [Float; 288];
-}
-pub type __int16_t = i16;
-pub type int16_t = __int16_t;
-pub type Float = ::core::ffi::c_double;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_pp3dec(mut idx: int16_t, mut b: *mut Float) {
-    let mut fp: *const Float = ::core::ptr::null::<Float>();
-    let mut i: ::core::ffi::c_int = 0;
-    fp = (&raw const bv32_pp9cb as *const Float)
-        .offset((idx as ::core::ffi::c_int * 9 as ::core::ffi::c_int) as isize);
-    i = 0 as ::core::ffi::c_int;
-    while i < 3 as ::core::ffi::c_int {
-        *b.offset(i as isize) = (*fp.offset(i as isize) as ::core::ffi::c_double * 0.5f64) as Float;
-        i += 1;
+//! Ported from src/floating/bv32/bv32ptdec.c: pitch tap decoding.
+
+use crate::ffi::slice_mut;
+use crate::floating::bv32::bv32tables::bv32_pp9cb;
+use crate::floating::common::typedef::Float;
+
+/// The 3 pitch predictor taps `b` of the pitch tap codebook entry `idx`
+pub fn pp3dec(idx: usize, b: &mut [Float]) {
+    let fp = &bv32_pp9cb[idx * 9..];
+    for i in 0..3 {
+        b[i] = fp[i] * 0.5;
     }
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_pp3dec`.
+///
+/// # Safety
+///
+/// `b` must be valid for 3 elements, `idx` a codebook index.
+#[export_name = "bv32_pp3dec"]
+pub unsafe extern "C" fn c_pp3dec(idx: i16, b: *mut Float) {
+    pp3dec(idx as usize, slice_mut(b, 3));
 }

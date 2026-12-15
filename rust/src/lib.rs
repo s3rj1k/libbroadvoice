@@ -20,6 +20,7 @@ pub mod bitpack32;
 pub mod bitstream;
 pub mod floating {
     pub mod bv16 {
+        pub mod bv16cnst;
         pub mod bv16coarse_pitch;
         pub mod bv16decoder;
         pub mod bv16encoder;
@@ -38,6 +39,7 @@ pub mod floating {
         pub mod bv16tables;
     } // mod bv16
     pub mod bv32 {
+        pub mod bv32cnst;
         pub mod bv32coarse_pitch;
         pub mod bv32decoder;
         pub mod bv32encoder;

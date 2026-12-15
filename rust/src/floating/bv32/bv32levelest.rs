@@ -1,36 +1,72 @@
-pub type Float = ::core::ffi::c_double;
-pub const estl_alpha: ::core::ffi::c_double = 8191.0f64 / 8192.0f64;
-pub const estl_beta: ::core::ffi::c_double = 1023.0f64 / 1024.0f64;
-pub const estl_beta1: ::core::ffi::c_double = 1.0f64 - estl_beta;
-pub const estl_a: ::core::ffi::c_double = 511.0f64 / 512.0f64;
-pub const estl_a1: ::core::ffi::c_double =
-    1 as ::core::ffi::c_int as ::core::ffi::c_double - estl_a;
-pub const estl_TH: ::core::ffi::c_double = 0.2f64;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_estlevel(
-    mut lg: Float,
-    mut level: *mut Float,
-    mut lmax: *mut Float,
-    mut lmin: *mut Float,
-    mut lmean: *mut Float,
-    mut x1: *mut Float,
-) -> Float {
-    let mut lth: Float = 0.;
-    if lg > *lmax {
-        *lmax = lg;
+//! Ported from src/floating/bv32/bv32levelest.c: input level estimation.
+
+use super::bv32cnst::{ESTL_A, ESTL_A1, ESTL_ALPHA, ESTL_BETA, ESTL_BETA1, ESTL_TH};
+use crate::floating::common::typedef::Float;
+
+/// The level estimator's state (fields of the encoder and decoder states)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Level {
+    /// Estimated input level
+    pub level: Float,
+    /// Running maximum of the log-gain
+    pub lmax: Float,
+    /// Running minimum of the log-gain
+    pub lmin: Float,
+    /// Running mean of the log-gain
+    pub lmean: Float,
+    /// Running average of the log-gains above the threshold
+    pub x1: Float,
+}
+
+/// Update the level estimate `l` with the log-gain `lg`; return the
+/// threshold of the log-gains that count towards the level.
+pub fn estlevel(lg: Float, l: &mut Level) -> Float {
+    // Update the maximum, minimum and mean of the log-gain
+    if lg > l.lmax {
+        l.lmax = lg;
     } else {
-        *lmax = *lmean + estl_alpha * (*lmax - *lmean);
+        l.lmax = l.lmean + ESTL_ALPHA * (l.lmax - l.lmean);
     }
-    if lg < *lmin {
-        *lmin = lg;
+    if lg < l.lmin {
+        l.lmin = lg;
     } else {
-        *lmin = *lmean + estl_alpha * (*lmin - *lmean);
+        l.lmin = l.lmean + ESTL_ALPHA * (l.lmin - l.lmean);
     }
-    *lmean = estl_beta * *lmean + estl_beta1 * (0.5f64 * (*lmax + *lmin));
-    lth = *lmean + estl_TH * (*lmax - *lmean);
+    l.lmean = ESTL_BETA * l.lmean + ESTL_BETA1 * (0.5 * (l.lmax + l.lmin));
+    // The estimated input level: a running average (exponential window) of
+    // the log-gains above the threshold
+    let lth = l.lmean + ESTL_TH * (l.lmax - l.lmean);
     if lg > lth {
-        *x1 = estl_a * *x1 + estl_a1 * lg;
-        *level = estl_a * *level + estl_a1 * *x1;
+        l.x1 = ESTL_A * l.x1 + ESTL_A1 * lg;
+        l.level = ESTL_A * l.level + ESTL_A1 * l.x1;
     }
-    return lth;
+    lth
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_estlevel`.
+///
+/// # Safety
+///
+/// All the pointers must be valid.
+#[export_name = "bv32_estlevel"]
+pub unsafe extern "C" fn c_estlevel(
+    lg: Float,
+    level: *mut Float,
+    lmax: *mut Float,
+    lmin: *mut Float,
+    lmean: *mut Float,
+    x1: *mut Float,
+) -> Float {
+    let mut l = Level {
+        level: *level,
+        lmax: *lmax,
+        lmin: *lmin,
+        lmean: *lmean,
+        x1: *x1,
+    };
+    let lth = estlevel(lg, &mut l);
+    (*level, *lmax, *lmin, *lmean, *x1) = (l.level, l.lmax, l.lmin, l.lmean, l.x1);
+    lth
 }

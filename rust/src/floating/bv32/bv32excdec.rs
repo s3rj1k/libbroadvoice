@@ -1,79 +1,77 @@
-extern "C" {
-    static bv32_cccb: [Float; 128];
-}
-pub type __int16_t = i16;
-pub type int16_t = __int16_t;
-pub type Float = ::core::ffi::c_double;
-pub const MAXPP: ::core::ffi::c_int = 265 as ::core::ffi::c_int;
-pub const NSF: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
-pub const SFRSZ: ::core::ffi::c_int = 40 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const VDIM: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
-pub const CBSZ: ::core::ffi::c_int = 32 as ::core::ffi::c_int;
-pub const LTMOFF: ::core::ffi::c_int = MAXPP1;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_excdec_w_LT_synth(
-    mut ltsymd: *mut Float,
-    mut idx: *mut int16_t,
-    mut gainq: *mut Float,
-    mut b: *mut Float,
-    mut pp: int16_t,
-    mut EE: *mut Float,
-) {
-    let mut a0: Float = 0.;
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp2: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp3: *const Float = ::core::ptr::null::<Float>();
-    let mut gain: Float = 0.;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut m: ::core::ffi::c_int = 0;
-    let mut n: ::core::ffi::c_int = 0;
-    let mut id: ::core::ffi::c_int = 0;
-    let mut ip: *mut int16_t = ::core::ptr::null_mut::<int16_t>();
-    let mut E: Float = 0.0f64;
-    let mut t: Float = 0.;
-    ip = idx;
-    fp1 = ltsymd.offset(LTMOFF as isize) as *mut Float;
-    fp2 = ltsymd.offset((LTMOFF - pp as ::core::ffi::c_int + 1 as ::core::ffi::c_int) as isize)
-        as *mut Float;
-    i = 0 as ::core::ffi::c_int;
-    while i < NSF {
-        E = 0.0f64 as Float;
-        m = 0 as ::core::ffi::c_int;
-        while m < SFRSZ {
-            let fresh0 = ip;
-            ip = ip.offset(1);
-            id = *fresh0 as ::core::ffi::c_int;
-            if id < CBSZ {
-                gain = *gainq.offset(i as isize);
+//! Ported from src/floating/bv32/bv32excdec.c: excitation decoding with
+//! long-term synthesis.
+
+use super::bv32cnst::{CBSZ, FRSZ, LTMOFF, NSF, NVPSF, SFRSZ, VDIM};
+use super::bv32tables::bv32_cccb;
+use crate::ffi::{slice, slice_mut};
+use crate::floating::common::typedef::Float;
+
+/// Decode the excitation of a frame into `ltsymd[LTMOFF..LTMOFF + FRSZ]`
+/// through the long-term synthesis filter: the 3-tap pitch predictor `b` at
+/// pitch period `pp` (at most MAXPP) on the memory `ltsymd[..LTMOFF]`, plus
+/// the vectors `idx` (NVPSF) of the excitation codebook, scaled by the gain
+/// `gainq` of their subframe (NSF). Return the energy of the scaled vectors
+/// of the last subframe.
+pub fn excdec_w_lt_synth(
+    ltsymd: &mut [Float],
+    idx: &[i16],
+    gainq: &[Float],
+    b: &[Float],
+    pp: usize,
+) -> Float {
+    let mut e = 0.0;
+    let mut out = LTMOFF;
+    for (i, idx) in idx[..NVPSF].chunks(SFRSZ / VDIM).enumerate().take(NSF) {
+        e = 0.0;
+        for &id in idx {
+            // The codebook index of the vector, and its sign
+            let mut id = id as usize;
+            let gain = if id < CBSZ {
+                gainq[i]
             } else {
-                gain = -*gainq.offset(i as isize);
                 id -= CBSZ;
+                -gainq[i]
+            };
+            let cv = &bv32_cccb[id * VDIM..(id + 1) * VDIM];
+            for &c in cv {
+                // Pitch prediction of the sample
+                let p = out + 1 - pp;
+                let mut a0 = b[0] * ltsymd[p];
+                a0 += b[1] * ltsymd[p - 1];
+                a0 += b[2] * ltsymd[p - 2];
+                // Plus the scaled codevector
+                let t = c * gain;
+                e += t * t;
+                ltsymd[out] = a0 + t;
+                out += 1;
             }
-            fp3 =
-                (&raw const bv32_cccb as *const Float).offset((id * VDIM) as isize) as *const Float;
-            n = 0 as ::core::ffi::c_int;
-            while n < VDIM {
-                let fresh1 = fp2;
-                fp2 = fp2.offset(-1);
-                a0 = *b.offset(0 as ::core::ffi::c_int as isize) * *fresh1;
-                let fresh2 = fp2;
-                fp2 = fp2.offset(-1);
-                a0 += *b.offset(1 as ::core::ffi::c_int as isize) * *fresh2;
-                a0 += *b.offset(2 as ::core::ffi::c_int as isize) * *fp2;
-                let fresh3 = fp3;
-                fp3 = fp3.offset(1);
-                t = *fresh3 * gain;
-                E += t * t;
-                let fresh4 = fp1;
-                fp1 = fp1.offset(1);
-                *fresh4 = a0 + t;
-                fp2 = fp2.offset(3 as ::core::ffi::c_int as isize) as *mut Float;
-                n += 1;
-            }
-            m += VDIM;
         }
-        i += 1;
     }
-    *EE = E;
+    e
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_excdec_w_LT_synth`.
+///
+/// # Safety
+///
+/// `ltsymd` must be valid for LTMOFF + FRSZ elements, `idx` for NVPSF,
+/// `gainq` for NSF, `b` for 3, and `ee` for one; `pp` at most MAXPP.
+#[export_name = "bv32_excdec_w_LT_synth"]
+pub unsafe extern "C" fn c_excdec_w_lt_synth(
+    ltsymd: *mut Float,
+    idx: *mut i16,
+    gainq: *mut Float,
+    b: *mut Float,
+    pp: i16,
+    ee: *mut Float,
+) {
+    *ee = excdec_w_lt_synth(
+        slice_mut(ltsymd, (LTMOFF + FRSZ) as i32),
+        slice(idx, NVPSF as i32),
+        slice(gainq, NSF as i32),
+        slice(b, 3),
+        pp as usize,
+    );
 }

@@ -1,70 +1,115 @@
-pub type __int16_t = i16;
-pub type int16_t = __int16_t;
-pub type Float = ::core::ffi::c_double;
-pub const FRSZ: ::core::ffi::c_int = 40 as ::core::ffi::c_int;
-pub const MAXPP: ::core::ffi::c_int = 137 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const VDIM: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
-pub const CBSZ: ::core::ffi::c_int = 16 as ::core::ffi::c_int;
-pub const LTMOFF: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn excdec_w_LT_synth(
-    mut ltsym: *mut Float,
-    mut idx: *mut int16_t,
-    mut gainq: Float,
-    mut b: *mut Float,
-    mut pp: int16_t,
-    mut cb: *const Float,
-    mut EE: *mut Float,
-) {
-    let mut a0: Float = 0.;
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp2: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp3: *const Float = ::core::ptr::null::<Float>();
-    let mut gain: Float = 0.;
-    let mut m: ::core::ffi::c_int = 0;
-    let mut n: ::core::ffi::c_int = 0;
-    let mut id: ::core::ffi::c_int = 0;
-    let mut ip: *mut int16_t = ::core::ptr::null_mut::<int16_t>();
-    let mut E: Float = 0.;
-    let mut t: Float = 0.;
-    ip = idx;
-    fp1 = ltsym.offset(LTMOFF as isize) as *mut Float;
-    fp2 = ltsym.offset((LTMOFF - pp as ::core::ffi::c_int + 1 as ::core::ffi::c_int) as isize)
-        as *mut Float;
-    E = 0.0f64 as Float;
-    m = 0 as ::core::ffi::c_int;
-    while m < FRSZ {
-        let fresh0 = ip;
-        ip = ip.offset(1);
-        id = *fresh0 as ::core::ffi::c_int;
-        if id < CBSZ {
-            gain = gainq;
+//! Ported from src/floating/bv16/bv16excdec.c: excitation decoding with
+//! long-term synthesis.
+
+use super::bv16cnst::{CBSZ, FRSZ, LTMOFF, VDIM};
+use crate::ffi::{slice, slice_mut};
+use crate::floating::common::typedef::Float;
+
+/// Decode the excitation of a frame into `ltsym[LTMOFF..LTMOFF + FRSZ]`
+/// through the long-term synthesis filter: the 3-tap pitch predictor `b` at
+/// pitch period `pp` (at most MAXPP) on the memory `ltsym[..LTMOFF]`, plus
+/// the vectors `idx` (FRSZ / VDIM) of the codebook `cb` scaled by the gain
+/// `gainq`. Return the energy of the scaled vectors.
+pub fn excdec_w_lt_synth(
+    ltsym: &mut [Float],
+    idx: &[i16],
+    gainq: Float,
+    b: &[Float],
+    pp: usize,
+    cb: &[Float],
+) -> Float {
+    let mut e = 0.0;
+    let mut out = LTMOFF;
+    for &id in &idx[..FRSZ / VDIM] {
+        // The codebook index of the vector, and its sign
+        let mut id = id as usize;
+        let gain = if id < CBSZ {
+            gainq
         } else {
-            gain = -gainq;
             id -= CBSZ;
+            -gainq
+        };
+        let cv = &cb[id * VDIM..(id + 1) * VDIM];
+        for &c in cv {
+            // Pitch prediction of the sample
+            let p = out + 1 - pp;
+            let mut a0 = b[0] * ltsym[p];
+            a0 += b[1] * ltsym[p - 1];
+            a0 += b[2] * ltsym[p - 2];
+            // Plus the scaled codevector
+            let t = c * gain;
+            e += t * t;
+            ltsym[out] = a0 + t;
+            out += 1;
         }
-        fp3 = cb.offset((id * VDIM) as isize) as *const Float;
-        n = 0 as ::core::ffi::c_int;
-        while n < VDIM {
-            let fresh1 = fp2;
-            fp2 = fp2.offset(-1);
-            a0 = *b.offset(0 as ::core::ffi::c_int as isize) * *fresh1;
-            let fresh2 = fp2;
-            fp2 = fp2.offset(-1);
-            a0 += *b.offset(1 as ::core::ffi::c_int as isize) * *fresh2;
-            a0 += *b.offset(2 as ::core::ffi::c_int as isize) * *fp2;
-            let fresh3 = fp3;
-            fp3 = fp3.offset(1);
-            t = *fresh3 * gain;
-            E += t * t;
-            let fresh4 = fp1;
-            fp1 = fp1.offset(1);
-            *fresh4 = a0 + t;
-            fp2 = fp2.offset(3 as ::core::ffi::c_int as isize) as *mut Float;
-            n += 1;
-        }
-        m += VDIM;
     }
-    *EE = E;
+    e
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `excdec_w_LT_synth`.
+///
+/// # Safety
+///
+/// `ltsym` must be valid for LTMOFF + FRSZ elements, `idx` for FRSZ / VDIM,
+/// `b` for 3, `cb` for CBSZ * VDIM, and `ee` for one; `pp` at most MAXPP.
+#[export_name = "excdec_w_LT_synth"]
+pub unsafe extern "C" fn c_excdec_w_lt_synth(
+    ltsym: *mut Float,
+    idx: *mut i16,
+    gainq: Float,
+    b: *mut Float,
+    pp: i16,
+    cb: *const Float,
+    ee: *mut Float,
+) {
+    *ee = excdec_w_lt_synth(
+        slice_mut(ltsym, (LTMOFF + FRSZ) as i32),
+        slice(idx, (FRSZ / VDIM) as i32),
+        gainq,
+        slice(b, 3),
+        pp as usize,
+        slice(cb, (CBSZ * VDIM) as i32),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::floating::bv16::bv16tables::bv16_cccb;
+
+    #[test]
+    fn scaled_codevectors_without_pitch_prediction() {
+        let mut ltsym = [7.0; LTMOFF + FRSZ];
+        let idx: Vec<i16> = (0..(FRSZ / VDIM) as i16).map(|i| i * 3 % 32).collect();
+        let e = excdec_w_lt_synth(&mut ltsym, &idx, 2.0, &[0.0; 3], 40, &bv16_cccb);
+        let mut want_e = 0.0;
+        for (v, &id) in idx.iter().enumerate() {
+            let (id, g) = if (id as usize) < CBSZ {
+                (id as usize, 2.0)
+            } else {
+                (id as usize - CBSZ, -2.0)
+            };
+            for n in 0..VDIM {
+                let t = bv16_cccb[id * VDIM + n] * g;
+                want_e += t * t;
+                assert_eq!(ltsym[LTMOFF + v * VDIM + n], 0.0 + t);
+            }
+        }
+        assert_eq!(e, want_e);
+        assert!(ltsym[..LTMOFF].iter().all(|&v| v == 7.0));
+    }
+
+    #[test]
+    fn pitch_prediction_repeats_the_memory() {
+        // With b = (0, 1, 0) and zero gain, each sample repeats the one pp
+        // samples earlier
+        let mut ltsym: Vec<Float> = (0..LTMOFF + FRSZ).map(|n| n as Float).collect();
+        let idx = [0i16; FRSZ / VDIM];
+        excdec_w_lt_synth(&mut ltsym, &idx, 0.0, &[0.0, 1.0, 0.0], 20, &bv16_cccb);
+        for n in LTMOFF..LTMOFF + FRSZ {
+            assert_eq!(ltsym[n], ltsym[n - 20]);
+        }
+    }
 }

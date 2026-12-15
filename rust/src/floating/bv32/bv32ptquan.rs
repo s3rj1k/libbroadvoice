@@ -1,142 +1,104 @@
-extern "C" {
-    static bv32_pp9cb: [Float; 288];
-}
-pub type Float = ::core::ffi::c_double;
-pub const FRSZ: ::core::ffi::c_int = 80 as ::core::ffi::c_int;
-pub const MAXPP: ::core::ffi::c_int = 265 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const PPCBSZ: ::core::ffi::c_int = 32 as ::core::ffi::c_int;
-pub const XOFF: ::core::ffi::c_int = MAXPP1;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_pitchtapquan(
-    mut x: *mut Float,
-    mut pp: ::core::ffi::c_int,
-    mut b: *mut Float,
-) -> ::core::ffi::c_int {
-    let mut p: [Float; 9] = [0.; 9];
-    let mut t: Float = 0.;
-    let mut s0: Float = 0.;
-    let mut s1: Float = 0.;
-    let mut s2: Float = 0.;
-    let mut cormax: Float = 0.;
-    let mut cor: Float = 0.;
-    let mut t0: Float = 0.;
-    let mut t1: Float = 0.;
-    let mut t2: Float = 0.;
-    let mut xt: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp0: *const Float = ::core::ptr::null::<Float>();
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp2: *const Float = ::core::ptr::null::<Float>();
-    let mut ppm2: ::core::ffi::c_int = 0;
-    let mut qidx: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut j: ::core::ffi::c_int = 0;
-    ppm2 = pp - 2 as ::core::ffi::c_int;
-    xt = x.offset(XOFF as isize);
-    i = 0 as ::core::ffi::c_int;
-    while i < 3 as ::core::ffi::c_int {
-        fp0 = xt;
-        fp1 = x
-            .offset(XOFF as isize)
-            .offset(-(ppm2 as isize))
-            .offset(-(i as isize))
-            .offset(-(1 as ::core::ffi::c_int as isize));
-        t = 0 as ::core::ffi::c_int as Float;
-        j = 0 as ::core::ffi::c_int;
-        while j < FRSZ {
-            let fresh0 = fp0;
-            fp0 = fp0.offset(1);
-            let fresh1 = fp1;
-            fp1 = fp1.offset(1);
-            t += *fresh0 * *fresh1;
-            j += 1;
+//! Ported from src/floating/bv32/bv32ptquan.c: pitch tap quantization.
+
+use super::bv32cnst::{FRSZ, LX, PPCBSZ, XOFF};
+use super::bv32tables::bv32_pp9cb;
+use crate::ffi::{slice, slice_mut};
+use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
+
+/// Quantize the 3-tap pitch predictor of the frame of `x` (LX: the memory,
+/// then the frame at XOFF) at pitch period `pp` (MINPP to MAXPP - 1) with
+/// the pitch tap codebook, which holds for each entry the 9 terms of the
+/// prediction gain; `b` gets the 3 taps of the best entry. Return the codebook index.
+pub fn pitchtapquan(x: &[Float], pp: usize, b: &mut [Float]) -> usize {
+    let x = &x[..LX];
+    let frame = &x[XOFF..XOFF + FRSZ];
+    // The correlations of the frame with the signal one pitch period earlier
+    // (taps at pp - 1, pp and pp + 1), then the energies and cross terms of
+    // those 3 delayed signals
+    let mut p = [0.0; 9];
+    for (i, p) in p.iter_mut().take(3).enumerate() {
+        let d = XOFF + 1 - pp - i;
+        let mut t = 0.0;
+        for (j, &f) in frame.iter().enumerate() {
+            t += f * x[d + j];
         }
-        p[i as usize] = t;
-        i += 1;
+        *p = t;
     }
-    fp0 = x
-        .offset(XOFF as isize)
-        .offset(-(ppm2 as isize))
-        .offset(-(3 as ::core::ffi::c_int as isize));
-    let fresh2 = fp0;
-    fp0 = fp0.offset(1);
-    s0 = *fresh2;
-    let fresh3 = fp0;
-    fp0 = fp0.offset(1);
-    s1 = *fresh3;
-    let fresh4 = fp0;
-    fp0 = fp0.offset(-1);
-    s2 = *fresh4;
-    p[8 as ::core::ffi::c_int as usize] = s0 * s0;
-    t0 = p[8 as ::core::ffi::c_int as usize];
-    p[4 as ::core::ffi::c_int as usize] = s0 * s1;
-    t1 = p[4 as ::core::ffi::c_int as usize];
-    p[5 as ::core::ffi::c_int as usize] = s0 * s2;
-    let fresh5 = fp0;
-    fp0 = fp0.offset(1);
-    s0 = *fresh5;
-    let fresh6 = fp0;
-    fp0 = fp0.offset(1);
-    s1 = *fresh6;
-    let fresh7 = fp0;
-    fp0 = fp0.offset(-1);
-    s2 = *fresh7;
-    t2 = s0 * s0;
-    p[8 as ::core::ffi::c_int as usize] += t2;
-    p[4 as ::core::ffi::c_int as usize] += s0 * s1;
-    p[5 as ::core::ffi::c_int as usize] += s0 * s2;
-    i = 0 as ::core::ffi::c_int;
-    while i < FRSZ - 2 as ::core::ffi::c_int {
-        let fresh8 = fp0;
-        fp0 = fp0.offset(1);
-        s0 = *fresh8;
-        let fresh9 = fp0;
-        fp0 = fp0.offset(1);
-        s1 = *fresh9;
-        let fresh10 = fp0;
-        fp0 = fp0.offset(-1);
-        s2 = *fresh10;
-        p[8 as ::core::ffi::c_int as usize] += s0 * s0;
-        p[4 as ::core::ffi::c_int as usize] += s0 * s1;
-        p[5 as ::core::ffi::c_int as usize] += s0 * s2;
-        i += 1;
+    let k0 = XOFF - pp - 1;
+    let (s0, s1, s2) = (x[k0], x[k0 + 1], x[k0 + 2]);
+    let t0 = s0 * s0;
+    let t1 = s0 * s1;
+    p[8] = t0;
+    p[4] = t1;
+    p[5] = s0 * s2;
+    let (s0, s1, s2) = (x[k0 + 1], x[k0 + 2], x[k0 + 3]);
+    let t2 = s0 * s0;
+    p[8] += t2;
+    p[4] += s0 * s1;
+    p[5] += s0 * s2;
+    for k in k0 + 2..k0 + FRSZ {
+        let (s0, s1, s2) = (x[k], x[k + 1], x[k + 2]);
+        p[8] += s0 * s0;
+        p[4] += s0 * s1;
+        p[5] += s0 * s2;
     }
-    let fresh11 = fp0;
-    fp0 = fp0.offset(1);
-    s0 = *fresh11;
-    let fresh12 = fp0;
-    fp0 = fp0.offset(1);
-    s1 = *fresh12;
-    p[7 as ::core::ffi::c_int as usize] = p[8 as ::core::ffi::c_int as usize] + s0 * s0 - t0;
-    p[3 as ::core::ffi::c_int as usize] = p[4 as ::core::ffi::c_int as usize] + s0 * s1 - t1;
-    p[6 as ::core::ffi::c_int as usize] = p[7 as ::core::ffi::c_int as usize] + s1 * s1 - t2;
-    cormax = -1.0e30f64 as Float;
-    fp0 = &raw const bv32_pp9cb as *const Float;
-    i = 0 as ::core::ffi::c_int;
-    while i < PPCBSZ {
-        cor = 0.0f64 as Float;
-        fp1 = &raw mut p as *mut Float;
-        j = 0 as ::core::ffi::c_int;
-        while j < 9 as ::core::ffi::c_int {
-            let fresh13 = fp0;
-            fp0 = fp0.offset(1);
-            let fresh14 = fp1;
-            fp1 = fp1.offset(1);
-            cor += *fresh13 * *fresh14;
-            j += 1;
+    let (s0, s1) = (x[k0 + FRSZ], x[k0 + FRSZ + 1]);
+    p[7] = p[8] + s0 * s0 - t0;
+    p[3] = p[4] + s0 * s1 - t1;
+    p[6] = p[7] + s1 * s1 - t2;
+
+    // The codebook entry with the highest prediction gain
+    let mut cormax = -1.0e30;
+    let mut qidx = 0;
+    for (i, cb) in bv32_pp9cb.chunks_exact(9).take(PPCBSZ).enumerate() {
+        let mut cor = 0.0;
+        for (&c, &p) in cb.iter().zip(&p) {
+            cor += c * p;
         }
         if cor > cormax {
             cormax = cor;
             qidx = i;
         }
-        i += 1;
     }
-    fp2 = (&raw const bv32_pp9cb as *const Float).offset((qidx * 9 as ::core::ffi::c_int) as isize);
-    i = 0 as ::core::ffi::c_int;
-    while i < 3 as ::core::ffi::c_int {
-        *b.offset(i as isize) =
-            (*fp2.offset(i as isize) as ::core::ffi::c_double * 0.5f64) as Float;
-        i += 1;
+    for i in 0..3 {
+        b[i] = bv32_pp9cb[qidx * 9 + i] * 0.5;
     }
-    return qidx;
+    qidx
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_pitchtapquan`.
+///
+/// # Safety
+///
+/// `x` must be valid for LX elements, `b` for 3; `pp` from MINPP to
+/// MAXPP - 1.
+#[export_name = "bv32_pitchtapquan"]
+pub unsafe extern "C" fn c_pitchtapquan(x: *mut Float, pp: c_int, b: *mut Float) -> c_int {
+    pitchtapquan(slice(x, LX as c_int), pp as usize, slice_mut(b, 3)) as c_int
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taps_of_a_periodic_signal() {
+        let x: Vec<Float> = (0..LX)
+            .map(|n| ((n % 37) as Float - 18.0) * 100.0)
+            .collect();
+        let mut b = [0.0; 3];
+        let q = pitchtapquan(&x, 37, &mut b);
+        // The chosen entry's taps are the codebook's, halved
+        for i in 0..3 {
+            assert_eq!(b[i], bv32_pp9cb[q * 9 + i] * 0.5);
+        }
+        // Most of the weight is on the middle tap, at the period
+        assert!(
+            b[1] > 0.5 && b[0].abs() < b[1] && b[2].abs() < b[1],
+            "{b:?}"
+        );
+    }
 }
