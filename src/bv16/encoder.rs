@@ -2,16 +2,14 @@
 //! encoder.
 
 use super::coarse_pitch::coarsepitch;
+use super::consts::Bv16;
 use super::consts::{
     CBSZ, DFO, ESTL_ALPHA, FRSZ, HPO, LGPORDER, LSPPORDER, LTWFL, LX, MAXPP1, MINPP, NFDM,
     NSTORDER, VDIM, WINSZ, XDOFF, XOFF,
 };
 use super::excquan::{Filters, Memory, excquan};
-use super::fine_pitch::refinepitch;
-use super::gainquan::gainquan;
 use super::levelest::{Level, estlevel};
 use super::lspquan::lspquan;
-use super::ptquan::pitchtapquan;
 use super::tables::{CCCB, GFSP, GFSZ, HPFA, HPFB, SSTWIN, WINL};
 use crate::bv16::bitpack::{Bv16BitStream, FRAME_BYTES, bitpack};
 use crate::common::a2lsp::a2lsp;
@@ -19,8 +17,11 @@ use crate::common::allpole::{apfilter, apfilter_in_place};
 use crate::common::allzero::{azfilter, azfilter_in_place};
 use crate::common::autocor::autocor;
 use crate::common::consts::LPCO;
+use crate::common::fine_pitch::refinepitch;
+use crate::common::gainquan::gainquan;
 use crate::common::levdur::levinson;
 use crate::common::lsp2a::lsp2a;
+use crate::common::ptquan::{pitch_error_energy, pitchtapquan};
 use crate::common::tables::{BWEL, STWAL};
 use crate::ffi::{malloc, slice, slice_mut};
 use crate::math::ln;
@@ -182,11 +183,12 @@ impl Bv16EncodeState {
         // with the single-tap predictor gain
         let cpp = coarsepitch(&xw, &mut self.xwd, &mut self.dfm, self.cpplast);
         self.cpplast = cpp;
-        let (pp, ppt) = refinepitch(&dq, cpp);
+        let (pp, ppt) = refinepitch::<Bv16>(&dq, cpp);
         bs.ppidx = (pp - MINPP) as i16;
         // The 3 pitch taps with the least residual energy
         let mut bq = [0.0; 3];
-        let (bqidx, lg) = pitchtapquan(&dq, pp, &mut bq);
+        let bqidx = pitchtapquan::<Bv16>(&dq, pp, &mut bq);
+        let lg = pitch_error_energy::<Bv16>(&dq, pp, &bq);
         bs.bqidx = bqidx as i16;
         // The long-term noise feedback filter
         let beta = if ppt > 1.0 {
@@ -203,7 +205,7 @@ impl Bv16EncodeState {
         } else {
             ln(lg / FRSZ as f64) / ln(2.0)
         };
-        let (gidx, gainq) = gainquan(lg, &mut self.lgpm, &mut self.prevlg, self.lev.level);
+        let (gidx, gainq) = gainquan::<Bv16>(lg, &mut self.lgpm, &mut self.prevlg, self.lev.level);
         bs.gidx = gidx as i16;
         let mut dummy = ESTL_ALPHA;
         estlevel(

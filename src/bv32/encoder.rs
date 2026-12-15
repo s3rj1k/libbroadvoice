@@ -2,16 +2,14 @@
 //! encoder.
 
 use super::coarse_pitch::coarsepitch;
+use super::consts::Bv32;
 use super::consts::{
     CBSZ, DFO, FRSZ, HPO, LGPORDER, LSPPORDER, LTWFL, LX, MAXPP1, MINE, MINPP, NSF, NVPSSF, SFRSZ,
     TMINE, VDIM, WINSZ, XDOFF, XOFF,
 };
 use super::excquan::{Filters, Memory, excquan};
-use super::fine_pitch::refinepitch;
-use super::gainquan::gainquan;
 use super::levelest::{Level, estlevel};
 use super::lspquan::lspquan;
-use super::ptquan::pitchtapquan;
 use super::tables::{CCCB, HPFA, HPFB, SSTWIN, WINL};
 use crate::bv32::bitpack::{Bv32BitStream, FRAME_BYTES, bitpack};
 use crate::common::a2lsp::a2lsp;
@@ -19,8 +17,11 @@ use crate::common::allpole::{apfilter, apfilter_in_place};
 use crate::common::allzero::{azfilter, azfilter_in_place};
 use crate::common::autocor::autocor;
 use crate::common::consts::LPCO;
+use crate::common::fine_pitch::refinepitch;
+use crate::common::gainquan::gainquan;
 use crate::common::levdur::levinson;
 use crate::common::lsp2a::lsp2a;
+use crate::common::ptquan::pitchtapquan;
 use crate::common::tables::{BWEL, STWAL};
 use crate::ffi::{malloc, slice, slice_mut};
 use crate::math::ln;
@@ -173,11 +174,11 @@ impl Bv32EncodeState {
         // with the single-tap predictor gain
         let cpp = coarsepitch(&xw, &mut self.xwd, &mut self.dfm, self.cpplast);
         self.cpplast = cpp;
-        let (pp, ppt) = refinepitch(&dq, cpp);
+        let (pp, ppt) = refinepitch::<Bv32>(&dq, cpp);
         bs.ppidx = (pp - MINPP) as i16;
         // The 3 pitch taps with the least residual energy
         let mut bq = [0.0; 3];
-        bs.bqidx = pitchtapquan(&dq, pp, &mut bq) as i16;
+        bs.bqidx = pitchtapquan::<Bv32>(&dq, pp, &mut bq) as i16;
         // The long-term noise feedback filter
         let beta = if ppt > 1.0 {
             LTWFL
@@ -203,7 +204,8 @@ impl Bv32EncodeState {
             } else {
                 ln(ee / SFRSZ as f64) / ln(2.0)
             };
-            let (gidx, gainq) = gainquan(lg, &mut self.lgpm, &mut self.prevlg, self.lev.level);
+            let (gidx, gainq) =
+                gainquan::<Bv32>(lg, &mut self.lgpm, &mut self.prevlg, self.lev.level);
             bs.gidx[issf] = gidx as i16;
             estlevel(self.prevlg[0], &mut self.lev);
             // Noise feedback coding with the scaled codebook

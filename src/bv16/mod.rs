@@ -30,16 +30,12 @@ pub(crate) mod decoder;
 pub(crate) mod encoder;
 pub(crate) mod excdec;
 pub(crate) mod excquan;
-pub(crate) mod fine_pitch;
 pub(crate) mod gaindec;
-pub(crate) mod gainquan;
 pub(crate) mod levelest;
 pub(crate) mod lspdec;
 pub(crate) mod lspquan;
 pub(crate) mod plc;
 pub(crate) mod postfilter;
-pub(crate) mod ptdec;
-pub(crate) mod ptquan;
 #[rustfmt::skip] // the C rows and columns
 pub(crate) mod tables;
 

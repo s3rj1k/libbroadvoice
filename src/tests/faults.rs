@@ -2,12 +2,15 @@
 //! ill-conditioned input, corrupted state and hostile bitstreams. (Its
 //! allocation failure tests are C API tests: tests/abi_test.c.)
 
-use crate::bv16::{gaindec as bv16gaindec, gainquan as bv16gainquan, lspquan as bv16lspquan};
+use crate::bv16::consts::Bv16;
+use crate::bv16::{gaindec as bv16gaindec, lspquan as bv16lspquan};
 use crate::bv32::bitpack::{Bv32BitStream, bitpack};
+use crate::bv32::consts::Bv32;
 use crate::bv32::decoder::Bv32DecodeState;
-use crate::bv32::{gaindec as bv32gaindec, gainquan as bv32gainquan, lspquan as bv32lspquan};
+use crate::bv32::{gaindec as bv32gaindec, lspquan as bv32lspquan};
 use crate::common::a2lsp::a2lsp;
 use crate::common::consts::{DLSPMIN, LPCO, LSPMAX, LSPMIN};
+use crate::common::gainquan::gainquan;
 use crate::common::levdur::levinson;
 use crate::common::stblchck::stblchck;
 use crate::common::stblzlsp::stblz_lsp;
@@ -267,11 +270,11 @@ fn gainquan_extreme_history() {
     for (j, &[p0, p1, level]) in EXTREME_PREVLG.iter().enumerate() {
         for lg in [-100.0, 0.0, 100.0] {
             let (mut lgpm, mut prevlg) = ([0.0; MAX_LGPORDER], [p0, p1]);
-            let (idx, gainq) = bv16gainquan::gainquan(lg, &mut lgpm, &mut prevlg, level);
+            let (idx, gainq) = gainquan::<Bv16>(lg, &mut lgpm, &mut prevlg, level);
             assert!(idx < 16, "bv16 case {j}/{lg}: index {idx} out of range");
             assert!(gainq.is_finite(), "bv16 case {j}/{lg}: gain not finite");
             let (mut lgpm, mut prevlg) = ([0.0; MAX_LGPORDER], [p0, p1]);
-            let (idx, gainq) = bv32gainquan::gainquan(lg, &mut lgpm, &mut prevlg, level);
+            let (idx, gainq) = gainquan::<Bv32>(lg, &mut lgpm, &mut prevlg, level);
             assert!(idx < 32, "bv32 case {j}/{lg}: index {idx} out of range");
             assert!(gainq.is_finite(), "bv32 case {j}/{lg}: gain not finite");
         }

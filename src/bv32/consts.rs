@@ -1,6 +1,8 @@
 //! Ported from the C library's src/floating/bv32/bv32cnst.h: the BV32 constants
 //! (those the Rust code uses).
 
+use super::tables;
+
 /// Frame size
 pub const FRSZ: usize = 80;
 /// Maximum pitch period
@@ -145,3 +147,28 @@ pub const ATTNPLCG: i16 = 50;
 pub const ATTNFACPLCG: f64 = 1.0 / ATTNPLCG as f64;
 /// Subframes of a concealed frame
 pub const FECNSF: usize = 2;
+
+/// The BV32 constants and tables for the code shared with BV16
+pub(crate) struct Bv32;
+
+impl crate::common::codec::Codec for Bv32 {
+    const FRSZ: usize = FRSZ;
+    const MINPP: usize = MINPP;
+    const MAXPP: usize = MAXPP;
+    const XOFF: usize = XOFF;
+    const LX: usize = LX;
+    const PITCH_DEV: usize = 6;
+    const PPCBSZ: usize = PPCBSZ;
+    const PP9CB: &'static [f64] = &tables::PP9CB;
+    const LGPORDER: usize = LGPORDER;
+    const LGPECBSZ: usize = LGPECBSZ;
+    const LGLB: f64 = LGLB;
+    const LGCLB: f64 = GCLB;
+    const NGB: usize = NGB;
+    const NGCB: usize = NGCB;
+    const LGCLIMIT: &'static [f64] = &tables::LGCLIMIT;
+    const LGMEAN: f64 = tables::LGMEAN;
+    const LGP: &'static [f64] = &tables::LGP;
+    const LGPECB: &'static [f64] = &tables::LGPECB;
+    const IDXORD: &'static [usize] = &tables::IDXORD;
+}

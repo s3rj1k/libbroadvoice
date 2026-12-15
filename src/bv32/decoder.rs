@@ -1,6 +1,7 @@
 //! Ported from the C library's src/floating/bv32/bv32decoder.c: the BV32
 //! decoder.
 
+use super::consts::Bv32;
 use super::consts::{
     FRSZ, LEVEL_CONVERGENCE_TIME, LGPORDER, LSPPORDER, LTMOFF, MINE, MINPP, NCLGLIM_TRAPPED, NSF,
     PFO,
@@ -9,13 +10,13 @@ use super::excdec::excdec_w_lt_synth;
 use super::gaindec::gaindec;
 use super::levelest::{Level, estlevel};
 use super::lspdec::lspdec;
-use super::ptdec::pp3dec;
 use super::tables::{A_PRE, B_PRE};
 use crate::bv32::bitpack::{FRAME_BYTES, bitunpack};
 use crate::common::allpole::{apfilter, apfilter_in_place};
 use crate::common::allzero::azfilter_in_place;
 use crate::common::consts::LPCO;
 use crate::common::lsp2a::lsp2a;
+use crate::common::ptquan::pp3dec;
 use crate::common::utility::f2s;
 use crate::ffi::{malloc, slice, slice_mut};
 
@@ -132,7 +133,7 @@ impl Bv32DecodeState {
         // Pitch period and taps
         let pp = bs.ppidx + MINPP as i16;
         let mut bq = [0.0; 3];
-        pp3dec(bs.bqidx as usize, &mut bq);
+        pp3dec::<Bv32>(bs.bqidx as usize, &mut bq);
         // The gain of each subframe, with the gain change limiter released
         // for a while after it held for too long
         let mut gainq = [0.0; NSF];

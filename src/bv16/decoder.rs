@@ -1,18 +1,19 @@
 //! Ported from the C library's src/floating/bv16/bv16decoder.c: the BV16
 //! decoder.
 
+use super::consts::Bv16;
 use super::consts::{ESTL_ALPHA, FRSZ, LGPORDER, LSPPORDER, LTMOFF, LXQ, MINPP, NFDM, XQOFF};
 use super::excdec::excdec_w_lt_synth;
 use super::gaindec::gaindec;
 use super::levelest::{Level, estlevel};
 use super::lspdec::lspdec;
 use super::postfilter::{Postfilter, postfilter};
-use super::ptdec::pp3dec;
 use super::tables::CCCB;
 use crate::bv16::bitpack::{FRAME_BYTES, bitunpack};
 use crate::common::allpole::apfilter;
 use crate::common::consts::LPCO;
 use crate::common::lsp2a::lsp2a;
+use crate::common::ptquan::pp3dec;
 use crate::common::utility::f2s;
 use crate::ffi::{malloc, slice, slice_mut};
 
@@ -142,7 +143,7 @@ impl Bv16DecodeState {
         self.lsplast = lspq;
         // Pitch taps and gain
         let mut bq = [0.0; 3];
-        pp3dec(bs.bqidx as usize, &mut bq);
+        pp3dec::<Bv16>(bs.bqidx as usize, &mut bq);
         let g = gaindec(
             bs.gidx as usize,
             &mut self.lgpm,

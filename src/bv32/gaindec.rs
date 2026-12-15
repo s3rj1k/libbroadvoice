@@ -1,9 +1,10 @@
 //! Ported from the C library's src/floating/bv32/bv32gaindec.c: gain decoding,
 //! and the gain memory updates of packet loss concealment.
 
+use super::consts::Bv32;
 use super::consts::{GPO, INVSFRSZ, LGPECBSZ, LGPORDER, MINE, MINLG, NCLGLIM_TRAPPED, TMINLG};
-use super::gainquan::lgclimit_index;
 use super::tables::{LGCLIMIT, LGMEAN, LGP, LGPECB, LGPECB_NH};
+use crate::common::gainquan::lgclimit_index;
 use crate::math::{fabs, ln, powf};
 
 /// Decode the gain of codebook index `gidx` with the log-gain predictor
@@ -36,7 +37,7 @@ pub fn gaindec(
         }
     }
     // The maximum log-gain change allowed
-    let limit = LGCLIMIT[lgclimit_index(prevlg, level)];
+    let limit = LGCLIMIT[lgclimit_index::<Bv32>(prevlg, level)];
     // Update the log-gain predictor memory; if the decoded log-gain exceeds
     // the limit, use the log-gain of the previous frame
     lgpm.copy_within(0..LGPORDER - 1, 1);
@@ -84,8 +85,8 @@ pub fn gainplc(e: f64, lgeqm: &mut [f64], lgqm: &mut [f64]) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::gainquan::gainquan;
     use super::*;
+    use crate::common::gainquan::gainquan;
 
     #[test]
     fn decoder_follows_the_encoder() {
@@ -95,7 +96,7 @@ mod tests {
         let level = 12.0;
         for k in 0..60 {
             let lg = 12.0 + 6.0 * ((k * 7 % 11) as f64 / 11.0);
-            let (idx, gain_e) = gainquan(lg, &mut lgpm_e, &mut prevlg_e, level);
+            let (idx, gain_e) = gainquan::<Bv32>(lg, &mut lgpm_e, &mut prevlg_e, level);
             let (gain_d, lgq) = gaindec(idx, &mut lgpm_d, &mut prevlg_d, level, &mut count, 0);
             assert_eq!(gain_d, gain_e, "frame {k}");
             assert_eq!(lgq, prevlg_e[0]);

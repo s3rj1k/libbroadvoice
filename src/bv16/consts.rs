@@ -1,6 +1,8 @@
 //! Ported from the C library's src/floating/bv16/bv16cnst.h: the BV16 constants
 //! (those the Rust code uses).
 
+use super::tables;
+
 /// Frame size
 pub const FRSZ: usize = 40;
 /// Maximum pitch period
@@ -138,3 +140,28 @@ pub const SCPLCG_A: f64 = SCPLCGMIN - SCPLCG_B * PEPLCGMAX;
 pub const HOLDPLCG: i16 = 8;
 pub const ATTNPLCG: i16 = 50;
 pub const ATTNFACPLCG: f64 = 1.0 / ATTNPLCG as f64;
+
+/// The BV16 constants and tables for the code shared with BV32
+pub(crate) struct Bv16;
+
+impl crate::common::codec::Codec for Bv16 {
+    const FRSZ: usize = FRSZ;
+    const MINPP: usize = MINPP;
+    const MAXPP: usize = MAXPP;
+    const XOFF: usize = XOFF;
+    const LX: usize = LX;
+    const PITCH_DEV: usize = DECF - 1;
+    const PPCBSZ: usize = PPCBSZ;
+    const PP9CB: &'static [f64] = &tables::PP9CB;
+    const LGPORDER: usize = LGPORDER;
+    const LGPECBSZ: usize = LGPECBSZ;
+    const LGLB: f64 = LGLB;
+    const LGCLB: f64 = LGCLB;
+    const NGB: usize = NGB;
+    const NGCB: usize = NGCB;
+    const LGCLIMIT: &'static [f64] = &tables::LGCLIMIT;
+    const LGMEAN: f64 = tables::LGMEAN;
+    const LGP: &'static [f64] = &tables::LGP;
+    const LGPECB: &'static [f64] = &tables::LGPECB;
+    const IDXORD: &'static [usize] = &tables::IDXORD;
+}

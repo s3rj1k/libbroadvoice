@@ -59,6 +59,11 @@ one batch at a time with all the checks below passing after each:
   BV32, and the shared code is in `src/common/`. The C `Float` type is
   `f64`, and the tables have Rust names (`bv16_lspecb1` is
   `bv16::tables::LSPECB1`).
+- Where the C library had the same code for both codecs with their own
+  constants (pitch refinement, pitch tap quantization and decoding, gain
+  quantization), it is one generic function in `src/common/`, over a
+  `Codec` trait the two codecs implement with their constants and tables
+  (`src/common/codec.rs`), compiled once per codec.
 - The codec states are `#[repr(C)]` types with the C structs' layout
   (checked against `offsetof()` on the C header in their tests, since C
   programs can read the fields), and the codec loops are their safe methods:
