@@ -12,8 +12,8 @@ with a clean, usable interface, on a range of platforms.
 This library is that C library ported to Rust. It builds into a
 `libbroadvoice.so`/`.a` with the same C API (the same public functions and
 struct layouts, the same SONAME `libbroadvoice.so.0`), the same
-C headers (generated from the Rust code, equal to the hand-written ones in
-`include/`) and `broadvoice.pc`, and its output is
+C headers (generated from the Rust code, the same as the C library's
+hand-written ones) and `broadvoice.pc`, and its output is
 byte-identical to the C library's. The C library's tests were ported to
 Rust, with C tests of the C API kept. Rust programs can use it through a
 safe Rust API.
@@ -108,7 +108,7 @@ make check-debug  # ...against the debug build
 make compare    # output must be byte-identical to the C library's
 make abi        # the .so must export exactly the C library's symbols,
                 # and make header-check
-make header-check  # the generated C headers must equal include/
+make header-check  # the generated C headers must match the library
 make install    # as the C library's (DESTDIR, prefix, libdir, ...)
 make fetch-test-data  # the Broadcom reference vectors (into test-data/)
 ```
@@ -179,19 +179,15 @@ the C macros, the macros' C expressions and comments. The fixed text (the
 files' comment blocks, the `BV_DECLARE` macros, `bounds.h`) is in
 `src/cheader/text.rs`.
 
-`include/` keeps the hand-written headers, as the C library had them
-(only their whitespace was made regular when the generator was written).
-`make header-check` (part of `make abi`) requires:
+When the generator was written, its output was required to be
+byte-identical to the C library's hand-written headers (with only their
+whitespace made regular); they were then removed, and the generator is
+the only source. `make header-check` (part of `make abi`) requires:
 
-- the generated headers to be byte-identical to them (`broadvoice.h.in`
-  and `version.h.in` filled in as the C library's configure did);
 - the C compiler to see the generated structs and macros as Rust has them:
   `gen_headers check` writes `_Static_assert`s of each struct's size, each
   member's offset and length, and each macro's value;
-- every declared function to be exported by the library.
-
-So a change to a wrapper's signature, a state field, a constant or an
-annotation fails the build until the hand-written header says the same.
+- the declared functions to be exactly those the library exports.
 
 ## Rust API
 

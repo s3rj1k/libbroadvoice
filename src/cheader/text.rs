@@ -1,6 +1,6 @@
 //! The fixed text of the C headers: their comment blocks (license and
-//! authors) and the parts no Rust declaration describes. Taken from the
-//! hand-written headers in include/, which the generated ones must equal.
+//! authors) and the parts no Rust declaration describes. Taken from the C
+//! library's hand-written headers.
 
 /// broadvoice/broadvoice.h: the comment block
 pub(super) const PUBLIC_HEAD: &str = r#"/*

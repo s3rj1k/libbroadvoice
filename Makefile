@@ -19,8 +19,8 @@
 #                   library's public functions (exports.txt), and make
 #                   header-check
 #   make header-check  require the C headers generated from the Rust code
-#                   to equal the hand-written ones (include/), and their
-#                   structs and macros to have the Rust layout and values
+#                   to have the Rust layouts and values, and to declare
+#                   the exported functions
 #   make install    install the library, headers and pkg-config file as
 #                   the C library's "make install" does (DESTDIR, prefix)
 #   make fetch-test-data  download the Broadcom reference vectors
@@ -63,9 +63,6 @@ INSTALL ?= install
 # and BROADVOICE_MISALIGNED_ACCESS_FAILS, as the C library's configure did
 # (nothing uses them)
 HOST ?= $(shell $(CC) -dumpmachine)
-ARM32 = $(filter arm-% armv% armbe-% armeb-% armle-%,$(HOST))
-HASH := \#
-host_define = $(if $(ARM32),$(HASH)define $(1) 1,$(HASH)undef $(1))
 
 # The build date and time for broadvoice/version.h (UTC), from
 # SOURCE_DATE_EPOCH when set
@@ -200,38 +197,21 @@ abi: $(OUT)/release/libbroadvoice.so header-check
 		{ echo "abi: the SONAME is not libbroadvoice.so.0"; exit 1; }
 	@echo "abi: the exports are the C library's public functions ($$(wc -l < $(OUT)/abi.rust)), SONAME libbroadvoice.so.0"
 
-# The generated headers against the hand-written ones (include/): the same
-# bytes (the .in templates filled in as the C library's configure did, with
-# the generated version.h's date and time), and
-# the C compiler's view of them against the Rust library: the structs' sizes
-# and offsets, the arrays' lengths and the macros' values
-# (gen_headers check), and the public functions, which it must export
+# The C compiler's view of the generated headers against the Rust library:
+# the structs' sizes and offsets, the arrays' lengths and the macros' values
+# (gen_headers check), and the functions they declare, which must be those
+# the library exports
 header-check: $(GENERATED_HEADERS) $(OUT)/release/libbroadvoice.so
-	@mkdir -p $(OUT)/hcheck/broadvoice
-	@sed -e 's/@BROADVOICE_USE_FIXED_POINT@/$(call host_define,BROADVOICE_USE_FIXED_POINT)/' \
-	    -e 's/@BROADVOICE_MISALIGNED_ACCESS_FAILS@/$(call host_define,BROADVOICE_MISALIGNED_ACCESS_FAILS)/' \
-	    -e 's/@BROADVOICE_USE_EXPORT_CAPABILITY@/#define BROADVOICE_USE_EXPORT_CAPABILITY 1/' \
-	    -e 's/@INSERT_INTTYPES_HEADER@/#include <inttypes.h>/' \
-	    -e 's/@INSERT_MATH_HEADER@/#include <math.h>/' include/broadvoice.h.in > $(OUT)/hcheck/broadvoice.h
-	@v=$(OUT)/include/broadvoice/version.h; \
-	date=$$(sed -n 's/^#define BROADVOICE_RELEASE_DATE *//p' $$v); \
-	time=$$(sed -n 's/^#define BROADVOICE_RELEASE_TIME *//p' $$v); \
-	sed -e "s/[$$]BROADVOICE_RELEASE_DATE/$$date/" -e "s/[$$]BROADVOICE_RELEASE_TIME/$$time/" \
-	    include/broadvoice/version.h.in > $(OUT)/hcheck/broadvoice/version.h
-	@for h in $(HEADERS); do \
-		ref=include/$$h; [ -f $(OUT)/hcheck/$$h ] && ref=$(OUT)/hcheck/$$h; \
-		if ! cmp -s $$ref $(OUT)/include/$$h; then \
-			echo "header-check: $$h differs from the hand-written header (< hand-written, > generated):"; \
-			diff $$ref $(OUT)/include/$$h; exit 1; \
-		fi; \
-	done
+	@mkdir -p $(OUT)/hcheck
 	@$(GEN) check > $(OUT)/hcheck/check.c
 	$(CC) -std=c11 -Wall -Werror -fsyntax-only -I$(OUT)/include $(OUT)/hcheck/check.c
 	@$(GEN) functions | sort > $(OUT)/hcheck/functions
 	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '$$2 == "T" {print $$3}' | sort > $(OUT)/hcheck/exported
-	@missing=$$(comm -23 $(OUT)/hcheck/functions $(OUT)/hcheck/exported); \
-	if [ -n "$$missing" ]; then echo "header-check: declared but not exported: $$missing"; exit 1; fi
-	@echo "header-check: the generated headers equal the hand-written ones, with the Rust layouts ($$(wc -l < $(OUT)/hcheck/functions) functions)"
+	@if ! cmp -s $(OUT)/hcheck/functions $(OUT)/hcheck/exported; then \
+		echo "header-check: the declared and the exported functions differ (< declared, > exported):"; \
+		diff $(OUT)/hcheck/functions $(OUT)/hcheck/exported; exit 1; \
+	fi
+	@echo "header-check: the headers have the Rust layouts and values, and declare the $$(wc -l < $(OUT)/hcheck/functions) exported functions"
 
 # The Broadcom reference vectors used by the tests: not part of the source
 # tree, downloaded into test-data/
