@@ -15,3 +15,14 @@ so that it builds into a proper library, with a clean usable interface, on a
 range of platforms.
 
 Steve Underwood <steveu@coppice.org>
+
+Building
+--------
+
+The library is now written in C3 (see c3/README.md), ported from the original
+C library with the same C API, ABI and output. It builds on 64-bit Linux
+(amd64, arm64) with c3c 0.8.7:
+
+    make -C c3                    # build
+    make -C c3 check              # run the tests
+    make -C c3 install            # install (PREFIX, DESTDIR)

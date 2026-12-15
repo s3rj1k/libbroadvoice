@@ -196,7 +196,7 @@ for codec in 16 32; do
         run decode --codec $codec "$V/tv.bfe10.bv$codec" "$W/tv.bfe.out"
         same "$V/tv.bv$codec.bfe10.ref.raw" "$W/tv.bfe.out" "BV$codec: decodes reference vector with erasures bit-exactly"
     else
-        echo "skip: BV$codec reference vectors not found (run \"make fetch-test-data\")"
+        echo "skip: BV$codec reference vectors not found (run \"make -C c3 fetch-test-data\")"
     fi
 done
 

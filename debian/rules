@@ -1,28 +1,33 @@
 #!/usr/bin/make -f
 # -*- makefile -*-
 
-# get debian distribution codename
-#DISTRIBUTION=$(shell lsb_release -sc)
-# get version from changelog, for string mangling
-#VERSION=$(shell dpkg-parsechangelog --count 1 --show-field Version)
-# add distribution codename to package version
-#PACKAGEVERSION=$(subst ~,~$(DISTRIBUTION)-,$(VERSION))
+# The library is written in C3 (c3/): building needs c3c, which is not in
+# Debian. The package build (.github/docker) installs it with
+# c3/tools/build-c3c.sh first.
 
 export DH_VERBOSE=1
+
+# debuild resets PATH: add the directory c3/tools/build-c3c.sh installs to
+export PATH := /opt/c3c:$(PATH)
 
 %:
 	dh $@
 
-# Build the Criterion test suite (run by dh_auto_test via "make check")
-# unless tests are disabled with DEB_BUILD_OPTIONS/DEB_BUILD_PROFILES=nocheck.
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	$(MAKE) -C c3 lib headers
+
+# The C and C3 test suites (c3/Makefile "check"), unless tests are disabled
+# with DEB_BUILD_OPTIONS/DEB_BUILD_PROFILES=nocheck. The Broadcom reference
+# vector tests are skipped when test-data/ has not been fetched.
+override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS) $(DEB_BUILD_PROFILES)))
-TESTS_FLAG = --enable-tests
+	$(MAKE) -C c3 check
 endif
 
-override_dh_auto_configure:
-	./autogen.sh
-	./configure --prefix=/usr --disable-doc --enable-static --enable-shared $(TESTS_FLAG)
+override_dh_auto_install:
+	$(MAKE) -C c3 install DESTDIR=$(CURDIR)/debian/tmp PREFIX=/usr
 
-# setting mangled package version
-#override_dh_gencontrol:
-#	dh_gencontrol -- -v$(PACKAGEVERSION)
+override_dh_auto_clean:
+	$(MAKE) -C c3 clean

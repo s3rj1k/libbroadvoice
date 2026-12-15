@@ -27,7 +27,7 @@
  *
  *  - Conformance tests, which compare encoder/decoder output bit-exactly
  *    against the Broadcom reference vectors. The vectors are not part of
- *    the source tree; fetch them with "make fetch-test-data". When they are
+ *    the source tree; fetch them with "make -C c3 fetch-test-data". When they are
  *    missing these tests are skipped. The vector directory may be overridden
  *    with the BROADVOICE_TEST_DATA_DIR environment variable.
  */
@@ -827,7 +827,7 @@ ParameterizedTest(vector_case_t *vc, vectors, conformance)
     {
         if (in)
             fclose(in);
-        cr_skip_test("reference vectors not found (%s); run \"make fetch-test-data\"", in_path);
+        cr_skip_test("reference vectors not found (%s); run \"make -C c3 fetch-test-data\"", in_path);
     }
 
     cr_assert_not_null(out = tmpfile());

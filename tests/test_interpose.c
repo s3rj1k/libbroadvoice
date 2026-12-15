@@ -48,7 +48,8 @@
 #define BROADVOICE_EXPOSE_INTERNAL_STRUCTURES
 #include <broadvoice.h>
 
-#include "typedef.h"
+/* The library's floating point type (Float in the library sources) */
+typedef double Float;
 
 #define PPCBSZ          32      /* entries in each pitch tap codebook */
 #define PP9CB_LEN       (PPCBSZ*9)

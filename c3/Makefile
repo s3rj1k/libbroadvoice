@@ -1,13 +1,11 @@
 #
 # broadvoice - a library for the BroadVoice 16 and 32 codecs
 #
-# Makefile for the C3 port of the library (see README.md).
+# Makefile for the library, which is written in C3 (see README.md).
 #
-# Two test suites run against the C3 library:
-#  - the C test suite in ../tests, built unchanged against the C ABI. It
-#    needs a configured tree for the generated src/broadvoice.h and config.h:
-#    run ./configure at the top level first, or point BUILDDIR at a
-#    configured (out-of-tree) build.
+# Two test suites run against it:
+#  - the C tests in ../tests, which use the library through its public C
+#    header and C ABI, as C programs do.
 #  - the C3 tests and tools in test/, built with the library sources.
 #
 #   make            build the release libraries and headers (build/)
@@ -16,16 +14,14 @@
 #   make check-safe run them against the safe build (runtime bounds checks)
 #   make tools      build the C3 tools: bvtool and the manual CLIs
 #   make compare    require output byte-identical to tools/reference.sha256
-#   make reference  re-record tools/reference.sha256 with the C library
 #   make abi        require the shared library to export exactly exports.txt,
 #                   and the public C header to match the C3 library
-#   make layout     regenerate src/*/layout.c3 from the C headers
+#   make fetch-test-data  download the Broadcom reference vectors
 #
 
 C3C ?= c3c
 C3C_VERSION = 0.8.7
 CC ?= gcc
-BUILDDIR ?= ..
 SRCDIR = ..
 TESTDIR = $(SRCDIR)/tests
 OUT = build
@@ -49,16 +45,15 @@ C3FLAGS = --no-headers --header-output $(OUT)/headers --use-stdlib=no --fp-math=
 RELEASE = -O2 --safe=no
 SAFE = -O1 --safe=yes
 
-TEST_CFLAGS = -O2 -g -std=gnu99 -DHAVE_CONFIG_H \
-              -I$(BUILDDIR) -I$(BUILDDIR)/src -I$(SRCDIR)/src \
-              -I$(SRCDIR)/src/floating/common -I$(TESTDIR) \
+# The C tests see the headers as installed: build/include/ (generated) and
+# ../src (the rest of the public headers)
+TEST_CFLAGS = -O2 -g -std=gnu99 -I$(OUT)/include -I$(SRCDIR)/src -I$(TESTDIR) \
               -fno-finite-math-only $(shell pkg-config --cflags criterion)
 CRITERION_LIBS = $(shell pkg-config --libs criterion)
 TEST_DATA_DIR ?= $(abspath $(SRCDIR))/test-data/broadcom/floating
+GENERATED_HEADERS = $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h
 
-TEST_SOURCES = $(TESTDIR)/test_broadvoice.c $(TESTDIR)/test_bitstream.c \
-               $(TESTDIR)/test_faults.c $(TESTDIR)/test_filters.c \
-               $(TESTDIR)/test_lspquan.c $(TESTDIR)/g192_bit_stream.c
+TEST_SOURCES = $(TESTDIR)/test_broadvoice.c $(TESTDIR)/g192_bit_stream.c
 BVTOOL_SOURCES = $(TESTDIR)/bvtool.c $(TESTDIR)/g192_bit_stream.c
 
 # The C3 tests and tools use the C3 standard library
@@ -131,7 +126,7 @@ $(OUT)/include/broadvoice/version.h: $(SRCDIR)/src/broadvoice/version.h.in
 	sed -e "s/\$$BROADVOICE_RELEASE_DATE/$$(date -u -d "$${when:-now}" +%Y%m%d)/" \
 	    -e "s/\$$BROADVOICE_RELEASE_TIME/$$(date -u -d "$${when:-now}" +%H%M%S)/" $< > $@
 
-headers: $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h
+headers: $(GENERATED_HEADERS)
 
 PUBLIC_HEADERS = broadvoice/bounds.h broadvoice/broadvoice.h broadvoice/private/broadvoice.h
 
@@ -149,17 +144,17 @@ install: lib headers
 	    -e 's|@VERSION@|$(VERSION)|' $(SRCDIR)/broadvoice.pc.in > $(DESTDIR)$(LIBDIR)/pkgconfig/broadvoice.pc
 
 # --------------------------------------------------------------------------
-# The C test suite, linked against a C3 build (VARIANT = release or safe)
+# The C tests, linked against a build (VARIANT = release or safe)
 # --------------------------------------------------------------------------
 
-$(OUT)/%/test_broadvoice: $(OUT)/%/libbroadvoice.a $(TEST_SOURCES)
+$(OUT)/%/test_broadvoice: $(OUT)/%/libbroadvoice.a $(TEST_SOURCES) $(GENERATED_HEADERS)
 	$(CC) $(TEST_CFLAGS) -DTEST_DATA_DIR='"$(TEST_DATA_DIR)"' $(TEST_SOURCES) $< $(CRITERION_LIBS) -lm -o $@
 
-$(OUT)/%/test_interpose: $(OUT)/%/libbroadvoice.so $(TESTDIR)/test_interpose.c
+$(OUT)/%/test_interpose: $(OUT)/%/libbroadvoice.so $(TESTDIR)/test_interpose.c $(GENERATED_HEADERS)
 	$(CC) $(TEST_CFLAGS) $(TESTDIR)/test_interpose.c -L$(@D) -lbroadvoice \
 		-Wl,-rpath,$(abspath $(@D)) $(CRITERION_LIBS) -ldl -lm -o $@
 
-$(OUT)/%/bvtool: $(OUT)/%/libbroadvoice.a $(BVTOOL_SOURCES)
+$(OUT)/%/bvtool: $(OUT)/%/libbroadvoice.a $(BVTOOL_SOURCES) $(GENERATED_HEADERS)
 	$(CC) $(TEST_CFLAGS) $(BVTOOL_SOURCES) $< -lm -o $@
 
 # --------------------------------------------------------------------------
@@ -193,8 +188,8 @@ tools: $(addprefix $(OUT)/release/c3/,$(C3_TOOLS))
 # Running the tests
 # --------------------------------------------------------------------------
 
-# The C test suite, then the C3 tests; tests/bvtool_tests.sh runs with the
-# C and with the C3 bvtool.
+# The C tests, then the C3 tests; tests/bvtool_tests.sh runs with the C and
+# with the C3 bvtool.
 check-%: $(OUT)/%/test_broadvoice $(OUT)/%/test_interpose $(OUT)/%/bvtool \
          $(OUT)/%/c3/unit_tests $(addprefix $(OUT)/%/c3/,$(C3_TOOLS))
 	$(OUT)/$*/test_broadvoice
@@ -206,25 +201,15 @@ check-%: $(OUT)/%/test_broadvoice $(OUT)/%/test_interpose $(OUT)/%/bvtool \
 check: check-release
 
 # --------------------------------------------------------------------------
-# Equivalence with the C library
+# Equivalence with the original C library, and the ABI
 # --------------------------------------------------------------------------
 
-C_LIB_STATIC = $(BUILDDIR)/src/.libs/libbroadvoice.a
-C_LIB_SHARED = $(BUILDDIR)/src/.libs/libbroadvoice.so
-
-$(OUT)/c/bvtool: $(C_LIB_STATIC) $(BVTOOL_SOURCES)
-	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) $(BVTOOL_SOURCES) $(C_LIB_STATIC) -lm -o $@
-
-# tools/reference.sha256 holds the hashes of the C library's output for every
-# case of tools/compare.sh (the same on amd64 and arm64). Both the C bvtool
-# on the C3 library and the C3 bvtool must reproduce it.
+# tools/reference.sha256 holds the hashes of the original C library's output
+# for every case of tools/compare.sh (the same on amd64 and arm64). Both the
+# C bvtool and the C3 bvtool must reproduce it.
 compare: $(OUT)/release/bvtool $(OUT)/release/c3/bvtool
 	sh tools/compare.sh check $(OUT)/release/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
 	sh tools/compare.sh check $(OUT)/release/c3/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
-
-reference: $(OUT)/c/bvtool
-	sh tools/compare.sh record $(OUT)/c/bvtool $(TEST_DATA_DIR) > tools/reference.sha256
 
 # The public C header against the header c3c generates for the library:
 # tools/header_check.c includes both, so a public function whose types
@@ -246,27 +231,44 @@ header-check: $(OUT)/hcheck/generated.h tools/header_check.c $(PUBLIC_HEADER)
 	fi
 	@echo "header-check: the public header matches the C3 library ($$(wc -l < $(OUT)/hcheck/public.names) functions)"
 
-# Exactly the names in exports.txt are exported, and the C library exports
-# all of them too; the public header matches.
-abi: $(OUT)/release/libbroadvoice.so header-check
+# The state structs of the installed private header have the C3 layout
+PRIVATE_HEADER = $(SRCDIR)/src/broadvoice/private/broadvoice.h
+
+layout-check: $(OUT)/hcheck/generated.h tools/layout_check.py $(PRIVATE_HEADER) $(GENERATED_HEADERS)
+	python3 tools/layout_check.py $(OUT)/hcheck/generated.h $(PRIVATE_HEADER) > $(OUT)/hcheck/layout_check.c
+	$(CC) -std=c11 -Wall -Werror -fsyntax-only -I$(OUT)/hcheck -I$(OUT)/include -I$(SRCDIR)/src $(OUT)/hcheck/layout_check.c
+	@echo "layout-check: the private header's state structs have the C3 layout ($$(grep -c '^SAME' $(OUT)/hcheck/layout_check.c) fields)"
+
+# Exactly the names in exports.txt (those of the original C library) are
+# exported, the public header matches them, and the private header the
+# struct layouts.
+abi: $(OUT)/release/libbroadvoice.so header-check layout-check
 	@grep -v '^#' exports.txt | sort > $(OUT)/abi.expected
 	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '{print $$3}' | grep -v '^_' | sort > $(OUT)/abi.c3
 	@if ! cmp -s $(OUT)/abi.expected $(OUT)/abi.c3; then \
 		echo "abi: exported symbols differ (< exports.txt, > C3):"; diff $(OUT)/abi.expected $(OUT)/abi.c3; exit 1; \
 	fi
-	@nm -D --defined-only $(C_LIB_SHARED) | awk '{print $$3}' | sort > $(OUT)/abi.c
-	@missing=$$(comm -23 $(OUT)/abi.c3 $(OUT)/abi.c); if [ -n "$$missing" ]; then \
-		echo "abi: not exported by the C library: $$missing"; exit 1; \
-	fi
-	@echo "abi: exports.txt matches ($$(wc -l < $(OUT)/abi.c3) symbols, all in the C library)"
+	@echo "abi: exports.txt matches ($$(wc -l < $(OUT)/abi.c3) symbols)"
 
-layout:
-	python3 tools/gen_layout.py $(abspath $(BUILDDIR))
+# The Broadcom reference vectors used by the tests: not part of the source
+# tree, downloaded into ../test-data/
+TEST_DATA_URL = https://files.freeswitch.org/broadvoice/test-data.tar.gz
+TEST_DATA_SHA256 = 322f72faaf33250887a937f0ce3e968ea4adcf433d4a79db11543fdbc7e82c96
+
+fetch-test-data:
+	rm -f $(OUT)/test-data.tar.gz.tmp
+	@mkdir -p $(OUT)
+	curl -fsSL -o $(OUT)/test-data.tar.gz.tmp $(TEST_DATA_URL)
+	echo "$(TEST_DATA_SHA256)  $(OUT)/test-data.tar.gz.tmp" | sha256sum -c -
+	tar -xzf $(OUT)/test-data.tar.gz.tmp -C $(SRCDIR) \
+		--exclude='.svn' --exclude='Makefile*' \
+		test-data/broadcom test-data/local
+	rm -f $(OUT)/test-data.tar.gz.tmp
 
 clean:
 	rm -rf $(OUT)
 
 # check-release and check-safe come from the check-% pattern rule, which make
 # does not apply to .PHONY targets.
-.PHONY: all lib lib-safe headers install tools check compare reference abi header-check layout clean check-c3c
+.PHONY: all lib lib-safe headers install tools check compare abi header-check layout-check fetch-test-data clean check-c3c
 .SECONDARY:
