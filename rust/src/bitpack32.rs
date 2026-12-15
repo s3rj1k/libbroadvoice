@@ -1,137 +1,120 @@
-extern "C" {
-    fn bitstream_put(
-        s: *mut bitstream_state_t,
-        c: *mut uint8_t,
-        value: uint32_t,
-        bits: ::core::ffi::c_int,
-    );
-    fn bitstream_get(
-        s: *mut bitstream_state_t,
-        c: *const uint8_t,
-        bits: ::core::ffi::c_int,
-    ) -> uint32_t;
-    fn bitstream_flush(s: *mut bitstream_state_t, c: *mut uint8_t);
-    fn bitstream_init(s: *mut bitstream_state_t) -> *mut bitstream_state_t;
-}
-pub type __uint8_t = u8;
-pub type __int16_t = i16;
-pub type __uint32_t = u32;
-pub type int16_t = __int16_t;
-pub type uint8_t = __uint8_t;
-pub type uint32_t = __uint32_t;
-#[derive(Copy, Clone)]
+//! Ported from src/bitpack32.c: packing a BV32 frame's parameters into bytes.
+
+use crate::bitstream::BitstreamState;
+use crate::ffi::{slice, slice_mut};
+use core::ffi::c_int;
+
+/// The parameters of a frame (the C library's `struct BV32_Bit_Stream`,
+/// with its layout)
 #[repr(C)]
-pub struct BV32_Bit_Stream {
-    pub lspidx: [int16_t; 3],
-    pub ppidx: int16_t,
-    pub bqidx: int16_t,
-    pub gidx: [int16_t; 2],
-    pub qvidx: [int16_t; 20],
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Bv32BitStream {
+    /// LSP codebook indices
+    pub lspidx: [i16; 3],
+    /// Pitch period index
+    pub ppidx: i16,
+    /// Pitch tap index
+    pub bqidx: i16,
+    /// Gain indices, one per subframe
+    pub gidx: [i16; 2],
+    /// Excitation vector indices
+    pub qvidx: [i16; 20],
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct bitstream_state_t {
-    pub bitstream: uint32_t,
-    pub residue: ::core::ffi::c_int,
-    pub pos: ::core::ffi::c_int,
-}
-#[no_mangle]
-pub unsafe extern "C" fn bv32_bitpack(
-    mut PackedStream: *mut uint8_t,
-    mut BitStruct: *mut BV32_Bit_Stream,
-) -> ::core::ffi::c_int {
-    let mut bs: bitstream_state_t = bitstream_state_t {
-        bitstream: 0,
-        residue: 0,
-        pos: 0,
-    };
-    let mut i: ::core::ffi::c_int = 0;
-    bitstream_init(&raw mut bs);
-    bitstream_put(
-        &raw mut bs,
-        PackedStream,
-        (*BitStruct).lspidx[0 as ::core::ffi::c_int as usize] as uint32_t,
-        7 as ::core::ffi::c_int,
-    );
-    bitstream_put(
-        &raw mut bs,
-        PackedStream,
-        (*BitStruct).lspidx[1 as ::core::ffi::c_int as usize] as uint32_t,
-        5 as ::core::ffi::c_int,
-    );
-    bitstream_put(
-        &raw mut bs,
-        PackedStream,
-        (*BitStruct).lspidx[2 as ::core::ffi::c_int as usize] as uint32_t,
-        5 as ::core::ffi::c_int,
-    );
-    bitstream_put(
-        &raw mut bs,
-        PackedStream,
-        (*BitStruct).ppidx as uint32_t,
-        8 as ::core::ffi::c_int,
-    );
-    bitstream_put(
-        &raw mut bs,
-        PackedStream,
-        (*BitStruct).bqidx as uint32_t,
-        5 as ::core::ffi::c_int,
-    );
-    bitstream_put(
-        &raw mut bs,
-        PackedStream,
-        (*BitStruct).gidx[0 as ::core::ffi::c_int as usize] as uint32_t,
-        5 as ::core::ffi::c_int,
-    );
-    bitstream_put(
-        &raw mut bs,
-        PackedStream,
-        (*BitStruct).gidx[1 as ::core::ffi::c_int as usize] as uint32_t,
-        5 as ::core::ffi::c_int,
-    );
-    i = 0 as ::core::ffi::c_int;
-    while i < 20 as ::core::ffi::c_int {
-        bitstream_put(
-            &raw mut bs,
-            PackedStream,
-            (*BitStruct).qvidx[i as usize] as uint32_t,
-            6 as ::core::ffi::c_int,
-        );
-        i += 1;
+
+/// The size of a packed frame in bytes
+pub const FRAME_BYTES: usize = 20;
+
+/// The bits of each field of a frame
+const LSP_BITS: [c_int; 3] = [7, 5, 5];
+const PP_BITS: c_int = 8;
+const BQ_BITS: c_int = 5;
+const G_BITS: [c_int; 2] = [5, 5];
+const QV_BITS: c_int = 6;
+
+/// Pack the parameters `bs` into `packed` (FRAME_BYTES), most
+/// significant bit first; return the number of bytes written
+pub fn bitpack(packed: &mut [u8], bs: &Bv32BitStream) -> usize {
+    let mut s = BitstreamState::new();
+    for (&v, bits) in bs.lspidx.iter().zip(LSP_BITS) {
+        s.put(packed, v as u32, bits);
     }
-    bitstream_flush(&raw mut bs, PackedStream);
-    return bs.pos;
+    s.put(packed, bs.ppidx as u32, PP_BITS);
+    s.put(packed, bs.bqidx as u32, BQ_BITS);
+    for (&g, bits) in bs.gidx.iter().zip(G_BITS) {
+        s.put(packed, g as u32, bits);
+    }
+    for &v in &bs.qvidx {
+        s.put(packed, v as u32, QV_BITS);
+    }
+    s.flush(packed);
+    s.pos as usize
 }
-#[no_mangle]
-pub unsafe extern "C" fn bv32_bitunpack(
-    mut PackedStream: *const uint8_t,
-    mut BitStruct: *mut BV32_Bit_Stream,
-) {
-    let mut bs: bitstream_state_t = bitstream_state_t {
-        bitstream: 0,
-        residue: 0,
-        pos: 0,
-    };
-    let mut i: ::core::ffi::c_int = 0;
-    bitstream_init(&raw mut bs);
-    (*BitStruct).lspidx[0 as ::core::ffi::c_int as usize] =
-        bitstream_get(&raw mut bs, PackedStream, 7 as ::core::ffi::c_int) as int16_t;
-    (*BitStruct).lspidx[1 as ::core::ffi::c_int as usize] =
-        bitstream_get(&raw mut bs, PackedStream, 5 as ::core::ffi::c_int) as int16_t;
-    (*BitStruct).lspidx[2 as ::core::ffi::c_int as usize] =
-        bitstream_get(&raw mut bs, PackedStream, 5 as ::core::ffi::c_int) as int16_t;
-    (*BitStruct).ppidx =
-        bitstream_get(&raw mut bs, PackedStream, 8 as ::core::ffi::c_int) as int16_t;
-    (*BitStruct).bqidx =
-        bitstream_get(&raw mut bs, PackedStream, 5 as ::core::ffi::c_int) as int16_t;
-    (*BitStruct).gidx[0 as ::core::ffi::c_int as usize] =
-        bitstream_get(&raw mut bs, PackedStream, 5 as ::core::ffi::c_int) as int16_t;
-    (*BitStruct).gidx[1 as ::core::ffi::c_int as usize] =
-        bitstream_get(&raw mut bs, PackedStream, 5 as ::core::ffi::c_int) as int16_t;
-    i = 0 as ::core::ffi::c_int;
-    while i < 20 as ::core::ffi::c_int {
-        (*BitStruct).qvidx[i as usize] =
-            bitstream_get(&raw mut bs, PackedStream, 6 as ::core::ffi::c_int) as int16_t;
-        i += 1;
+
+/// Unpack the parameters of the frame `packed` (FRAME_BYTES)
+pub fn bitunpack(packed: &[u8]) -> Bv32BitStream {
+    let mut s = BitstreamState::new();
+    let mut bs = Bv32BitStream::default();
+    for (v, bits) in bs.lspidx.iter_mut().zip(LSP_BITS) {
+        *v = s.get(packed, bits) as i16;
+    }
+    bs.ppidx = s.get(packed, PP_BITS) as i16;
+    bs.bqidx = s.get(packed, BQ_BITS) as i16;
+    for (g, bits) in bs.gidx.iter_mut().zip(G_BITS) {
+        *g = s.get(packed, bits) as i16;
+    }
+    for v in &mut bs.qvidx {
+        *v = s.get(packed, QV_BITS) as i16;
+    }
+    bs
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_bitpack`.
+///
+/// # Safety
+///
+/// `packed` must be valid for FRAME_BYTES bytes, `bs` point to a valid
+/// struct.
+#[export_name = "bv32_bitpack"]
+pub unsafe extern "C" fn c_bitpack(packed: *mut u8, bs: *mut Bv32BitStream) -> c_int {
+    bitpack(slice_mut(packed, FRAME_BYTES as c_int), &*bs) as c_int
+}
+
+/// The C library's `bv32_bitunpack`.
+///
+/// # Safety
+///
+/// `packed` must be valid for FRAME_BYTES bytes, `bs` point to a
+/// writable struct.
+#[export_name = "bv32_bitunpack"]
+pub unsafe extern "C" fn c_bitunpack(packed: *const u8, bs: *mut Bv32BitStream) {
+    *bs = bitunpack(slice(packed, FRAME_BYTES as c_int));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_fills_the_frame() {
+        let mut bs = Bv32BitStream::default();
+        // The largest value of each field
+        for (v, bits) in bs.lspidx.iter_mut().zip(LSP_BITS) {
+            *v = (1 << bits) - 1;
+        }
+        bs.ppidx = (1 << PP_BITS) - 1;
+        bs.bqidx = 3;
+        for (i, v) in bs.qvidx.iter_mut().enumerate() {
+            *v = (i as i16 * 7) & ((1 << QV_BITS) - 1);
+        }
+        let mut packed = [0u8; FRAME_BYTES];
+        assert_eq!(bitpack(&mut packed, &bs), FRAME_BYTES);
+        assert_eq!(bitunpack(&packed), bs);
+        assert_eq!(
+            packed[0] >> 1,
+            0x7F,
+            "the first LSP index is the top 7 bits"
+        );
     }
 }
