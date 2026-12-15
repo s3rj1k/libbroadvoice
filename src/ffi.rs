@@ -1,12 +1,10 @@
 //! Helpers for the C ABI wrappers (the `extern "C"` functions exported under
 //! the C library's names): C pointers and lengths to slices.
 
-use core::ffi::{c_char, c_int};
+use core::ffi::c_int;
 
 #[link(name = "c")]
 unsafe extern "C" {
-    /// libc's printf: the library's warnings go to stdout as in C
-    pub(crate) fn printf(format: *const c_char, ...) -> c_int;
     /// libc's allocator: the codec states are allocated and freed as in C,
     /// so C callers and allocation fault injection see the same calls
     pub(crate) fn malloc(size: usize) -> *mut core::ffi::c_void;

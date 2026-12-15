@@ -60,8 +60,11 @@ one batch at a time with all the checks below passing after each:
 - Each exported C function is a small `unsafe extern "C"` wrapper under its
   C name, which turns the C pointers and lengths into slices (`src/ffi.rs`)
   and calls the safe code. `unsafe` is left only in these wrappers, the
-  slice helpers of `src/ffi.rs`, the two libc `printf` warnings, the libm
-  calls (`src/math.rs`) and the C library's allocator (`capi/`).
+  slice helpers of `src/ffi.rs`, the libm calls (`src/math.rs`) and the
+  C library's allocator (`capi/`).
+- The library prints nothing: the C library printed two warnings on stdout
+  (when `a2lsp` falls back to the previous LSPs, and when the BV16 LSP
+  quantizer finds no stable codevector); the fallbacks are kept.
 - The crate is `no_std` (with `alloc`): the C library does not carry
   Rust's standard library. The libm functions are called directly
   (`src/math.rs`; Rust's standard library calls the same ones), and

@@ -3,7 +3,7 @@
 
 use super::bv16cnst::{LSPECBSZ1, LSPECBSZ2, LSPPORDER};
 use super::bv16tables::{bv16_lspecb1, bv16_lspecb2, bv16_lspmean, bv16_lspp};
-use crate::ffi::{printf, slice, slice_mut};
+use crate::ffi::{slice, slice_mut};
 use crate::floating::common::bvcommon::{LPCO, STBLDIM};
 use crate::floating::common::stblchck::stblchck;
 use crate::floating::common::stblzlsp::stblz_lsp;
@@ -164,12 +164,8 @@ pub fn svqwmse(
         }
     }
     if *idx == -1 {
-        // SAFETY: a valid C format string without conversions
-        unsafe {
-            printf(
-                c"\nWARNING: Encoder-decoder synchronization lost for clean channel!!!\n".as_ptr(),
-            );
-        }
+        // No codevector kept the LSPs stable (the C library printed a
+        // warning): the first one
         *idx = 0;
         sign = 1;
     }

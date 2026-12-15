@@ -4,7 +4,7 @@
 use super::bvcommon::{LPCO, NGRD};
 use super::cmtables::grid;
 use super::typedef::Float;
-use crate::ffi::{printf, slice, slice_mut};
+use crate::ffi::{slice, slice_mut};
 use crate::math::acosf;
 use core::ffi::c_int;
 
@@ -23,8 +23,8 @@ const NBIS: usize = 4;
 /// of Chebyshev polynomials, whose roots are searched on the grid
 /// `cmtables::grid`, by bisection and linear interpolation; the roots of
 /// the two polynomials interlace. If not all LPCO roots are found, `lsp` is
-/// set to `old_lsp` (the LSPs of the previous frame) and a warning is
-/// printed, as the C library did; otherwise `old_lsp` is set to `lsp`.
+/// set to `old_lsp` (the LSPs of the previous frame); otherwise `old_lsp`
+/// is set to `lsp`.
 pub fn a2lsp(pc: &[Float], lsp: &mut [Float], old_lsp: &mut [Float]) {
     let mut fa = [0.0; NAB];
     let mut fb = [0.0; NAB];
@@ -103,15 +103,7 @@ pub fn a2lsp(pc: &[Float], lsp: &mut [Float], old_lsp: &mut [Float]) {
         }
     }
     if nf != LPCO {
-        // Not all LPCO roots were found
-        // SAFETY: a valid C format string, whose two %d take the two ints
-        unsafe {
-            printf(
-                c"\nWARNING: a2lsp failed to find all lsp nf=%d LPCO=%d\n".as_ptr(),
-                nf as c_int,
-                LPCO as c_int,
-            );
-        }
+        // Not all LPCO roots were found (the C library printed a warning)
         lsp[..LPCO].copy_from_slice(&old_lsp[..LPCO]);
     } else {
         // The LSPs of the previous frame for the next call
