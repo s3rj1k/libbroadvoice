@@ -28,11 +28,11 @@ CC ?= gcc
 TESTDIR = tests
 OUT = build
 
-RUST_SOURCES := Cargo.toml build.rs $(shell find src -name '*.rs')
+RUST_SOURCES := Cargo.toml Cargo.lock capi/Cargo.toml capi/build.rs $(shell find src capi/src -name '*.rs')
 
-# The libraries Rust's standard library needs when libbroadvoice.a is linked
-# statically (rustc --print native-static-libs, Linux)
-RUST_STATIC_LIBS = -lgcc_s -lutil -lrt -lpthread -lm -ldl -lc
+# The libraries libbroadvoice.a needs (rustc --print native-static-libs):
+# the crate is no_std, so only libm and libc, as for the C library
+RUST_STATIC_LIBS = -lm -lc
 
 # The C tests see the headers as installed (build/include/ for the
 # generated ones, include/ for the rest) and the declarations of the
@@ -84,12 +84,14 @@ all: lib headers
 lib: $(OUT)/release/libbroadvoice.so
 lib-debug: $(OUT)/debug/libbroadvoice.so
 
-# cargo writes target/{release,debug}/; the libraries are copied next to
-# the tests, with the SONAME link
+# cargo writes the C library (capi/) as target/{release,debug}/
+# libbroadvoice_capi.{so,a}; it is copied next to the tests as
+# libbroadvoice, with the SONAME link
 $(OUT)/%/libbroadvoice.so: $(RUST_SOURCES)
 	$(CARGO) build --locked --profile $(call profile,$*)
 	@mkdir -p $(@D)
-	cp target/$*/libbroadvoice.so target/$*/libbroadvoice.a $(@D)/
+	cp target/$*/libbroadvoice_capi.so $(@D)/libbroadvoice.so
+	cp target/$*/libbroadvoice_capi.a $(@D)/libbroadvoice.a
 	ln -sf libbroadvoice.so $(@D)/libbroadvoice.so.0
 
 $(OUT)/%/libbroadvoice.a: $(OUT)/%/libbroadvoice.so ;

@@ -5,6 +5,7 @@ use super::bvcommon::{LPCO, NGRD};
 use super::cmtables::grid;
 use super::typedef::Float;
 use crate::ffi::{printf, slice, slice_mut};
+use crate::math::acosf;
 use core::ffi::c_int;
 
 /// The C library's value of pi (not f64::consts::PI: the results depend on it)
@@ -87,7 +88,7 @@ pub fn a2lsp(pc: &[Float], lsp: &mut [Float], old_lsp: &mut [Float]) {
                 xlow + dx
             };
             // New root position
-            lsp[nf] = xmid.acos() / PI;
+            lsp[nf] = acosf(xmid) / PI;
             nf += 1;
             // Search the next polynomial from the root just found; if both
             // have a root there, start below it so as not to get stuck

@@ -7,13 +7,17 @@ edition = "2021"
 rust-version = "1.82"
 publish = false
 
+# The codecs, with their Rust API and their C API (no_std); capi/ builds
+# them into the C library, libbroadvoice.so and libbroadvoice.a
 [lib]
 name = "broadvoice"
 path = "src/lib.rs"
-# libbroadvoice.so and libbroadvoice.a for C programs, and an rlib for Rust
-crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
+
+[workspace]
+members = ["capi"]
+default-members = [".", "capi"]
 
 [profile.release]
 opt-level = 3

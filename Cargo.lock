@@ -5,3 +5,10 @@ version = 3
 [[package]]
 name = "broadvoice"
 version = "0.1.0"
+
+[[package]]
+name = "broadvoice-capi"
+version = "0.1.0"
+dependencies = [
+ "broadvoice",
+]

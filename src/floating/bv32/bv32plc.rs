@@ -12,6 +12,7 @@ use super::bv32lspdec::lspplc;
 use crate::ffi::slice_mut;
 use crate::floating::common::allpole::apfilter;
 use crate::floating::common::typedef::Float;
+use crate::math::sqrtf;
 use core::ffi::c_int;
 
 impl Bv32DecodeState {
@@ -39,7 +40,7 @@ impl Bv32DecodeState {
             }
             // Its scaling
             self.scplcg = (SCPLCG_A + SCPLCG_B * self.per).clamp(SCPLCGMIN, SCPLCGMAX);
-            let gain = self.scplcg * (self.e / e).sqrt();
+            let gain = self.scplcg * sqrtf(self.e / e);
 
             // Long-term synthesis
             let sf = LTMOFF + i_sf * SFRSZ;

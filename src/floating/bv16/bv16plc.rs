@@ -13,6 +13,7 @@ use crate::ffi::slice_mut;
 use crate::floating::common::allpole::apfilter;
 use crate::floating::common::typedef::Float;
 use crate::floating::common::utility::f2s;
+use crate::math::sqrtf;
 use core::ffi::c_int;
 
 impl Bv16DecodeState {
@@ -41,7 +42,7 @@ impl Bv16DecodeState {
         }
         // Its scaling
         let scplcg = (SCPLCG_A + SCPLCG_B * self.per).clamp(SCPLCGMIN, SCPLCGMAX);
-        let gain = scplcg * (self.e / e).sqrt();
+        let gain = scplcg * sqrtf(self.e / e);
 
         // Long-term synthesis
         let pp = self.pp_last as usize;

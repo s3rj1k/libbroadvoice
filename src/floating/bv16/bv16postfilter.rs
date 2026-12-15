@@ -4,6 +4,7 @@
 use super::bv16cnst::{ATHLD1, ATHLD2, DPPQNS, FRSZ, LXQ, MAXPP, MINPP, NINT, SCLTPF, XQOFF};
 use crate::ffi::{slice, slice_mut};
 use crate::floating::common::typedef::Float;
+use crate::math::sqrtf;
 use core::ffi::c_int;
 
 /// The postfilter's state (fields of the decoder state)
@@ -73,7 +74,7 @@ pub fn postfilter(s: &[Float], pp: c_int, st: &mut Postfilter, e: &mut [Float]) 
     let mut a = if rx0rx1max == 0.0 || rx0x1max <= 0.0 {
         0.0
     } else {
-        rx0x1max / rx0rx1max.sqrt()
+        rx0x1max / sqrtf(rx0rx1max)
     };
     st.ma_a = 0.75 * st.ma_a + 0.25 * a;
     if st.ma_a < ATHLD1 && a < ATHLD2 {
@@ -92,7 +93,7 @@ pub fn postfilter(s: &[Float], pp: c_int, st: &mut Postfilter, e: &mut [Float]) 
     let gain = if rx0 == 0.0 || rxf == 0.0 {
         1.0
     } else {
-        (rx0 / rxf).sqrt()
+        sqrtf(rx0 / rxf)
     };
 
     // Interpolate from the previous postfilter to the current one

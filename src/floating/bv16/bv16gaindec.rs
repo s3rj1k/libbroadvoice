@@ -6,6 +6,7 @@ use super::bv16gainquan::lgclimit_index;
 use super::bv16tables::{bv16_lgclimit, bv16_lgmean, bv16_lgp, bv16_lgpecb, bv16_lgpecb_nh};
 use crate::ffi::slice_mut;
 use crate::floating::common::typedef::Float;
+use crate::math::{fabs, ln, powf};
 
 /// A decoded gain
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,7 +43,7 @@ pub fn gaindec(
     // made it just below the threshold
     if gidx < LGPECBSZ - 1 {
         let lgq_nh = bv16_lgpecb_nh[gidx] + elg;
-        if lgq < 0.0 && lgq_nh.abs() < lgq.abs() {
+        if lgq < 0.0 && fabs(lgq_nh) < fabs(lgq) {
             lgq = 0.0;
         }
     }
@@ -68,7 +69,7 @@ pub fn gaindec(
     prevlg[1] = prevlg[0];
     prevlg[0] = lgq;
     Gain {
-        gain: (2.0 as Float).powf(0.5 * lgq),
+        gain: powf(2.0, 0.5 * lgq),
         lgq,
         lg_el,
     }
@@ -93,7 +94,7 @@ pub fn gaindec_fe(lgq_last: Float, lgpm: &mut [Float]) -> Float {
 pub fn gainplc(e: Float, lgeqm: &mut [Float], lgqm: &mut [Float]) {
     let pe = INVFRSZ * e;
     let lg = if pe - TMINLG > 0.0 {
-        pe.ln() / (2.0 as Float).ln()
+        ln(pe) / ln(2.0)
     } else {
         MINLG
     };

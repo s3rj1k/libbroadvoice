@@ -6,6 +6,7 @@ use super::bv32gainquan::lgclimit_index;
 use super::bv32tables::{bv32_lgclimit, bv32_lgmean, bv32_lgp, bv32_lgpecb, bv32_lgpecb_nh};
 use crate::ffi::slice_mut;
 use crate::floating::common::typedef::Float;
+use crate::math::{fabs, ln, powf};
 
 /// Decode the gain of codebook index `gidx` with the log-gain predictor
 /// memory `lgpm` (LGPORDER), limiting the change from the last two log-gains
@@ -32,7 +33,7 @@ pub fn gaindec(
     // made it just below the threshold
     if gidx < LGPECBSZ - 1 {
         let lgq_nh = bv32_lgpecb_nh[gidx] + elg;
-        if lgq < MINE && (lgq_nh - MINE).abs() < (lgq - MINE).abs() {
+        if lgq < MINE && fabs(lgq_nh - MINE) < fabs(lgq - MINE) {
             lgq = MINE;
         }
     }
@@ -55,7 +56,7 @@ pub fn gaindec(
     }
     prevlg[1] = prevlg[0];
     prevlg[0] = lgq;
-    ((2.0 as Float).powf(0.5 * lgq), lgq)
+    (powf(2.0, 0.5 * lgq), lgq)
 }
 
 /// Update the log-gain quantizer memory `lgeqm` (GPO) and the last two
@@ -64,7 +65,7 @@ pub fn gaindec(
 pub fn gainplc(e: Float, lgeqm: &mut [Float], lgqm: &mut [Float]) {
     let pe = INVSFRSZ * e;
     let lg = if pe - TMINLG > 0.0 {
-        pe.ln() / (2.0 as Float).ln()
+        ln(pe) / ln(2.0)
     } else {
         MINLG
     };

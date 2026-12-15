@@ -1,0 +1,20 @@
+[package]
+name = "broadvoice-capi"
+version = "0.1.0"
+description = "The broadvoice crate as the C library: libbroadvoice.so and libbroadvoice.a"
+license = "LGPL-2.1-only"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+# Built as libbroadvoice_capi.{so,a}; the Makefile installs them as
+# libbroadvoice. No Rust tests: the C test suite tests it (make check).
+[lib]
+name = "broadvoice_capi"
+path = "src/lib.rs"
+crate-type = ["cdylib", "staticlib"]
+test = false
+doctest = false
+
+[dependencies]
+broadvoice = { path = ".." }

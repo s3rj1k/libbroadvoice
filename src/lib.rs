@@ -11,6 +11,14 @@
 //!
 //! The Rust API is [`bv16`] and [`bv32`]: an `Encoder` and a `Decoder` for
 //! each codec. The rest of the crate is internal.
+//!
+//! The crate is `no_std` (it needs `alloc`, and libm), so the C library
+//! (`capi/`, which adds the panic handler and the allocator) does not carry
+//! Rust's standard library.
+
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
 
 pub mod bv16;
 pub mod bv32;
@@ -19,6 +27,7 @@ mod bitpack16;
 mod bitpack32;
 mod bitstream;
 mod ffi;
+mod math;
 mod floating {
     pub mod bv16 {
         pub mod bv16cnst;

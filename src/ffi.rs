@@ -3,6 +3,7 @@
 
 use core::ffi::{c_char, c_int};
 
+#[link(name = "c")]
 extern "C" {
     /// libc's printf: the library's warnings go to stdout as in C
     pub(crate) fn printf(format: *const c_char, ...) -> c_int;

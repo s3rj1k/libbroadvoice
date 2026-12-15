@@ -24,6 +24,7 @@ use crate::floating::common::cmtables::{bwel, STWAL};
 use crate::floating::common::levdur::levinson;
 use crate::floating::common::lsp2a::lsp2a;
 use crate::floating::common::typedef::Float;
+use crate::math::ln;
 use core::ffi::c_int;
 use core::ptr;
 
@@ -200,7 +201,7 @@ impl Bv32EncodeState {
             let lg = if ee < TMINE {
                 MINE
             } else {
-                (ee / SFRSZ as Float).ln() / (2.0 as Float).ln()
+                ln(ee / SFRSZ as Float) / ln(2.0)
             };
             let (gidx, gainq) = gainquan(lg, &mut self.lgpm, &mut self.prevlg, self.lev.level);
             bs.gidx[issf] = gidx as i16;

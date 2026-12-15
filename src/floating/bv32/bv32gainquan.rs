@@ -5,6 +5,7 @@ use super::bv32cnst::{GCLB, LGLB, LGPECBSZ, LGPORDER, NGB, NGCB};
 use super::bv32tables::{bv32_idxord, bv32_lgclimit, bv32_lgmean, bv32_lgp, bv32_lgpecb};
 use crate::ffi::slice_mut;
 use crate::floating::common::typedef::Float;
+use crate::math::{fabs, powf};
 use core::ffi::c_int;
 
 /// The index in the log-gain change limit table for the last two log-gains
@@ -39,7 +40,7 @@ pub fn gainquan(
     let mut dmin = 1e30;
     let mut gidx = 0;
     for (i, &k) in bv32_idxord.iter().take(LGPECBSZ).enumerate() {
-        let d = (lgpe - bv32_lgpecb[k as usize]).abs();
+        let d = fabs(lgpe - bv32_lgpecb[k as usize]);
         if d < dmin {
             dmin = d;
             gidx = i;
@@ -60,7 +61,7 @@ pub fn gainquan(
     lgpm.copy_within(0..LGPORDER - 1, 1);
     lgpm[0] = bv32_lgpecb[gidx];
     // The linear gain
-    (gidx, (2.0 as Float).powf(0.5 * gainq))
+    (gidx, powf(2.0, 0.5 * gainq))
 }
 
 // ---- C ABI -----------------------------------------------------------------

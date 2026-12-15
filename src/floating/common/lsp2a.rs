@@ -4,6 +4,7 @@
 use super::bvcommon::LPCO;
 use super::typedef::Float;
 use crate::ffi::{slice, slice_mut};
+use crate::math::cosf;
 
 /// Maximum LPC order + 1
 const OR: usize = LPCO + 1;
@@ -20,8 +21,8 @@ pub fn lsp2a(lsp: &[Float], a: &mut [Float]) {
     q[0] = 1.0;
     for n in 1..=LPCO / 2 {
         let nor = 2 * n;
-        let c1 = 2.0 * (PI * lsp[nor - 1]).cos();
-        let c2 = 2.0 * (PI * lsp[nor - 2]).cos();
+        let c1 = 2.0 * cosf(PI * lsp[nor - 1]);
+        let c2 = 2.0 * cosf(PI * lsp[nor - 2]);
         for i in (2..=nor).rev() {
             q[i] += q[i - 2] - c1 * q[i - 1];
             p[i] += p[i - 2] - c2 * p[i - 1];

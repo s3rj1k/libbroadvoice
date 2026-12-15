@@ -21,6 +21,7 @@ use crate::bitpack32;
 use crate::floating::bv32::bv32cnst::FRSZ;
 use crate::floating::bv32::bv32decoder::Bv32DecodeState;
 use crate::floating::bv32::bv32encoder::Bv32EncodeState;
+use alloc::boxed::Box;
 
 /// The sample rate in Hz
 pub const SAMPLE_RATE: u32 = 16000;

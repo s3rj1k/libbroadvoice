@@ -51,7 +51,15 @@ one batch at a time with all the checks below passing after each:
 - Each exported C function is a small `unsafe extern "C"` wrapper under its
   C name, which turns the C pointers and lengths into slices (`src/ffi.rs`)
   and calls the safe code. `unsafe` is left only in these wrappers, the
-  slice helpers of `src/ffi.rs` and the two libc `printf` warnings.
+  slice helpers of `src/ffi.rs`, the two libc `printf` warnings, the libm
+  calls (`src/math.rs`) and the C library's allocator (`capi/`).
+- The crate is `no_std` (with `alloc`): the C library does not carry
+  Rust's standard library. The libm functions are called directly
+  (`src/math.rs`; Rust's standard library calls the same ones), and
+  `capi/` builds the crate into the C library, adding a panic handler
+  (`abort()`), the allocator of the Rust API (libc `malloc`) and a hidden
+  stub of the unwinding personality routine the precompiled `core` names.
+  The C library needs only libc and libm, as before.
 - The states are allocated with libc `malloc` and freed with `free`, as in
   C, so they mix with C callers and the C suite's allocation fault
   injection still applies.
@@ -70,7 +78,7 @@ Where C had undefined behaviour, the Rust code is defined:
   left as they were, start at zero (concealing a frame before any frame was
   decoded read them).
 - Out of range float to integer conversions saturate (the gain table
-  index), and an index outside a table stops the program (`panic = "abort"`)
+  index), and an index outside a table stops the program (`abort()`)
   instead of reading beyond it.
 
 ## Usage
@@ -107,9 +115,10 @@ per-architecture defines as the C library's configure wrote (32-bit ARM gets
 - The toolchain is Debian's: `rustc`/`cargo` on trixie (1.85),
   `rustc-web`/`cargo-web` on bookworm (its `rustc` is 1.63). The crate
   has no dependencies, so cargo builds offline.
-- `libbroadvoice1` also depends on `libgcc-s1` (Rust's standard library
-  uses it) and needs glibc 2.34; the library is about 480 KB stripped
-  instead of 100 KB, the part of Rust's standard library it links in.
+- The library is 190-215 KB stripped on amd64 (depending on the Rust
+  version), against the C library's 100 KB: Rust inlines more at
+  `opt-level = 3`. The package dependencies are the C library's
+  (`libc6 (>= 2.29)`).
 
 Building them as CI does (trixie on amd64 here):
 
@@ -135,8 +144,9 @@ let concealed = decoder.conceal_frame();               // for a lost packet
 ```
 
 `encode`/`decode` take whole streams of frames, and `reset` starts a new
-stream. A Rust program can use the crate as a dependency (an `rlib`); the
-C ABI exports are in the same library but need no `unsafe` from Rust.
+stream. A Rust program can use the crate as a dependency (`broadvoice`,
+an `rlib`, `no_std` with `alloc`); the C ABI exports are in it too but
+need no `unsafe` from Rust.
 
 ## What is checked
 
@@ -165,10 +175,3 @@ Rust does not contract floating-point operations or reorder them, and the
 code keeps the C order of every operation, the C value of pi and the C
 fallbacks (old coefficients when Levinson or a2lsp fail), so it computes
 exactly what the C code did.
-
-## Possible next steps
-
-- A smaller library: the stripped `.so` is about 480 KB, most of it the
-  part of Rust's standard library it links in; a `no_std` crate calling
-  libm directly would bring it near the C library's 100 KB and drop the
-  `libgcc-s1` dependency.
