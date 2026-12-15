@@ -64,10 +64,10 @@ c_names! {
     u8 => "uint8_t",
     u32 => "uint32_t",
     f64 => "Float",
-    crate::floating::bv16::bv16encoder::Bv16EncodeState => "bv16_encode_state_t",
-    crate::floating::bv16::bv16decoder::Bv16DecodeState => "bv16_decode_state_t",
-    crate::floating::bv32::bv32encoder::Bv32EncodeState => "bv32_encode_state_t",
-    crate::floating::bv32::bv32decoder::Bv32DecodeState => "bv32_decode_state_t",
+    crate::bv16::encoder::Bv16EncodeState => "bv16_encode_state_t",
+    crate::bv16::decoder::Bv16DecodeState => "bv16_decode_state_t",
+    crate::bv32::encoder::Bv32EncodeState => "bv32_encode_state_t",
+    crate::bv32::decoder::Bv32DecodeState => "bv32_decode_state_t",
 }
 
 impl<T: CName> CType for *mut T {

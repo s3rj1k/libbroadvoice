@@ -3,7 +3,7 @@
 
 use crate::bitstream::BitstreamState;
 
-fn mask(bits: i32) -> u32 {
+fn mask(bits: u32) -> u32 {
     if bits >= 32 {
         u32::MAX
     } else {
@@ -46,7 +46,7 @@ fn flush_pads_partial_byte() {
 }
 
 /// Write the fields, read them back
-fn round_trip(fields: &[(u32, i32)]) {
+fn round_trip(fields: &[(u32, u32)]) {
     let mut buf = vec![0u8; fields.len() * 4 + 4];
     let mut s = BitstreamState::new();
     for &(value, bits) in fields {
@@ -80,7 +80,7 @@ fn wide_fields_round_trip() {
         (0x01AB_CDEF, 25),
         (0x7FFF_FFFF, 31),
     ];
-    let fields: Vec<(u32, i32)> = wide.iter().flat_map(|&f| [(0x2, 3), f]).collect();
+    let fields: Vec<(u32, u32)> = wide.iter().flat_map(|&f| [(0x2, 3), f]).collect();
     round_trip(&fields);
 }
 
@@ -91,9 +91,9 @@ fn random_fields_round_trip() {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         seed
     };
-    let fields: Vec<(u32, i32)> = (0..2000)
+    let fields: Vec<(u32, u32)> = (0..2000)
         .map(|_| {
-            let bits = 1 + (next() >> 27) as i32; // 1..32 bits
+            let bits = 1 + (next() >> 27); // 1..32 bits
             (next(), bits)
         })
         .collect();

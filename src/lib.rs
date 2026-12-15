@@ -27,69 +27,9 @@ pub mod bv32;
 #[doc(hidden)]
 pub mod cheader;
 
-mod bitpack16;
-mod bitpack32;
 mod bitstream;
+mod common;
 mod ffi;
 mod math;
 #[cfg(test)]
 mod tests;
-mod floating {
-    pub mod bv16 {
-        pub mod bv16cnst;
-        pub mod bv16coarse_pitch;
-        pub mod bv16decoder;
-        pub mod bv16encoder;
-        pub mod bv16excdec;
-        pub mod bv16excquan;
-        pub mod bv16fine_pitch;
-        pub mod bv16gaindec;
-        pub mod bv16gainquan;
-        pub mod bv16levelest;
-        pub mod bv16lspdec;
-        pub mod bv16lspquan;
-        pub mod bv16plc;
-        pub mod bv16postfilter;
-        pub mod bv16ptdec;
-        pub mod bv16ptquan;
-        #[rustfmt::skip] // the C rows and columns
-        #[allow(non_upper_case_globals)] // the C names
-        pub mod bv16tables;
-    } // mod bv16
-    pub mod bv32 {
-        pub mod bv32cnst;
-        pub mod bv32coarse_pitch;
-        pub mod bv32decoder;
-        pub mod bv32encoder;
-        pub mod bv32excdec;
-        pub mod bv32excquan;
-        pub mod bv32fine_pitch;
-        pub mod bv32gaindec;
-        pub mod bv32gainquan;
-        pub mod bv32levelest;
-        pub mod bv32lspdec;
-        pub mod bv32lspquan;
-        pub mod bv32plc;
-        pub mod bv32ptdec;
-        pub mod bv32ptquan;
-        #[rustfmt::skip] // the C rows and columns
-        #[allow(non_upper_case_globals)] // the C names
-        pub mod bv32tables;
-    } // mod bv32
-    pub mod common {
-        pub mod a2lsp;
-        pub mod allpole;
-        pub mod allzero;
-        pub mod autocor;
-        pub mod bvcommon;
-        #[rustfmt::skip] // the C rows and columns
-        #[allow(non_upper_case_globals)] // the C names
-        pub mod cmtables;
-        pub mod levdur;
-        pub mod lsp2a;
-        pub mod stblchck;
-        pub mod stblzlsp;
-        pub mod typedef;
-        pub mod utility;
-    } // mod common
-} // mod floating

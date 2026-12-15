@@ -1,0 +1,72 @@
+//! Ported from the C library's src/floating/common/allzero.c: all-zero (FIR)
+//! filter.
+
+use super::allpole::{MAXDIM, MAXORDER};
+
+/// All-zero filter of order m = `mem.len()`:
+/// y[n] = a[0] x[n] + a[1] x[n-1] + ... + a[m] x[n-m], for n < `x.len()`.
+///
+/// `mem` holds the last m inputs of the previous call, most recent first.
+/// With `update`, `mem` is set to the last m inputs of this call.
+pub fn azfilter(a: &[f64], x: &[f64], y: &mut [f64], mem: &mut [f64], update: bool) {
+    let m = mem.len();
+    let lg = x.len();
+    // Filter memory, oldest first, then the input: avoids shifting memory
+    let mut buf = [0.0; MAXORDER + MAXDIM];
+    for i in 0..m {
+        buf[i] = mem[m - 1 - i];
+    }
+    for n in 0..lg {
+        // Multiply-adds along the delay line
+        let mut a0 = 0.0;
+        for i in (1..=m).rev() {
+            a0 += buf[n + m - i] * a[i];
+        }
+        buf[n + m] = x[n];
+        y[n] = a0 + x[n] * a[0];
+    }
+    if update {
+        for i in 0..m {
+            mem[i] = buf[lg + m - 1 - i];
+        }
+    }
+}
+
+/// [`azfilter`] with the output written over the input
+pub fn azfilter_in_place(a: &[f64], xy: &mut [f64], mem: &mut [f64], update: bool) {
+    let mut x = [0.0; MAXDIM];
+    let x = &mut x[..xy.len()];
+    x.copy_from_slice(xy);
+    azfilter(a, x, xy, mem, update);
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: [f64; 3] = [0.5, -0.9, 0.2];
+
+    #[test]
+    fn fir() {
+        let x = [1.0, 2.0, 3.0, 4.0];
+        let (mut y, mut mem) = ([0.0; 4], [0.0; 2]);
+        azfilter(&A, &x, &mut y, &mut mem, true);
+        let want = [0.5, 0.1, -0.1, -0.3];
+        for (y, want) in y.iter().zip(want) {
+            assert!((y - want).abs() < 1e-12, "{y} != {want}");
+        }
+        assert_eq!(mem, [4.0, 3.0]);
+    }
+
+    #[test]
+    fn in_place_is_the_same() {
+        let x: Vec<f64> = (0..30).map(|n| (n % 7) as f64 - 3.0).collect();
+        let (mut y, mut mem1) = (vec![0.0; x.len()], [1.0, -1.0]);
+        azfilter(&A, &x, &mut y, &mut mem1, true);
+        let (mut xy, mut mem2) = (x.clone(), [1.0, -1.0]);
+        azfilter_in_place(&A, &mut xy, &mut mem2, true);
+        assert_eq!((y, mem1), (xy, mem2));
+    }
+}

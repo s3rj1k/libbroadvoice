@@ -3,13 +3,9 @@
 //! wrappers' signatures and the state types' fields.
 
 use super::{CName, Define, Func, Member, Struct, member, p, pa, sig_of};
-use crate::floating::bv16::{
-    bv16cnst as c16, bv16decoder as dec16, bv16encoder as enc16, bv16plc as plc16,
-};
-use crate::floating::bv32::{
-    bv32cnst as c32, bv32decoder as dec32, bv32encoder as enc32, bv32plc as plc32,
-};
-use crate::floating::common::bvcommon::LPCO;
+use crate::bv16::{consts as c16, decoder as dec16, encoder as enc16, plc as plc16};
+use crate::bv32::{consts as c32, decoder as dec32, encoder as enc32, plc as plc32};
+use crate::common::consts::LPCO;
 use alloc::vec;
 use alloc::vec::Vec;
 use dec16::Bv16DecodeState;
@@ -421,7 +417,7 @@ pub(super) fn structs() -> Vec<Struct> {
         member!(S16d, lsplast).len_c("LPCO"),
         member!(S16d, prevlg).len_c("2"),
     ];
-    m.extend(level!(S16d, crate::floating::bv16::bv16levelest::Level));
+    m.extend(level!(S16d, crate::bv16::levelest::Level));
     m.extend([
         member!(S16d, pp_last),
         member!(S16d, ngfae),
@@ -482,7 +478,7 @@ pub(super) fn structs() -> Vec<Struct> {
         member!(S16e, hpfpm).len_c("HPO"),
         member!(S16e, prevlg).len_c("2"),
     ];
-    m.extend(level!(S16e, crate::floating::bv16::bv16levelest::Level));
+    m.extend(level!(S16e, crate::bv16::levelest::Level));
     m.extend([
         member!(S16e, cpplast).comment("pitch period pf the previous frame"),
         member!(S16e, old_a).named("old_A").len_c("LPCO + 1"),
@@ -515,7 +511,7 @@ pub(super) fn structs() -> Vec<Struct> {
         member!(S32d, lgq_last),
         member!(S32d, bq_last).len_c("3"),
     ];
-    m.extend(level!(S32d, crate::floating::bv32::bv32levelest::Level));
+    m.extend(level!(S32d, crate::bv32::levelest::Level));
     m.extend([member!(S32d, nclglim), member!(S32d, lctimer)]);
     v.push(Struct {
         tag: "bv32_decode_state_s",
@@ -562,7 +558,7 @@ pub(super) fn structs() -> Vec<Struct> {
         member!(S32e, hpfpm).len_c("HPO"),
         member!(S32e, prevlg).len_c("2"),
     ];
-    m.extend(level!(S32e, crate::floating::bv32::bv32levelest::Level));
+    m.extend(level!(S32e, crate::bv32::levelest::Level));
     m.extend([
         member!(S32e, cpplast).comment("pitch period pf the previous frame"),
         member!(S32e, allast).len_c("LPCO + 1"),

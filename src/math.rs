@@ -2,8 +2,6 @@
 //! called directly; Rust's standard library calls the same libm functions
 //! (and `sqrt` is exact either way), so the results are the same.
 
-use crate::floating::common::typedef::Float;
-
 #[link(name = "m")]
 unsafe extern "C" {
     fn log(x: f64) -> f64;
@@ -18,38 +16,38 @@ unsafe extern "C" {
 
 /// The natural logarithm
 #[inline]
-pub(crate) fn ln(x: Float) -> Float {
+pub(crate) fn ln(x: f64) -> f64 {
     unsafe { log(x) }
 }
 
 /// `x` to the power `y`
 #[inline]
-pub(crate) fn powf(x: Float, y: Float) -> Float {
+pub(crate) fn powf(x: f64, y: f64) -> f64 {
     unsafe { pow(x, y) }
 }
 
 /// The square root
 #[inline]
-pub(crate) fn sqrtf(x: Float) -> Float {
+pub(crate) fn sqrtf(x: f64) -> f64 {
     unsafe { sqrt(x) }
 }
 
 /// The cosine
 #[inline]
-pub(crate) fn cosf(x: Float) -> Float {
+pub(crate) fn cosf(x: f64) -> f64 {
     unsafe { cos(x) }
 }
 
 /// The arc cosine
 #[inline]
-pub(crate) fn acosf(x: Float) -> Float {
+pub(crate) fn acosf(x: f64) -> f64 {
     unsafe { acos(x) }
 }
 
 /// The absolute value (C's `fabs`): the sign bit cleared
 #[inline]
-pub(crate) fn fabs(x: Float) -> Float {
-    Float::from_bits(x.to_bits() & !(1 << 63))
+pub(crate) fn fabs(x: f64) -> f64 {
+    f64::from_bits(x.to_bits() & !(1 << 63))
 }
 
 #[cfg(test)]

@@ -1,19 +1,16 @@
 //! Ported from the C library's src/bitstream.c: packing fields of up to 32 bits
 //! into bytes, most significant bit first.
 
-use core::ffi::c_int;
-
 /// The state of a bit stream being written or read (the C library's
-/// bitstream_state_t, with its layout)
-#[repr(C)]
+/// bitstream_state_t)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BitstreamState {
     /// The bit stream
     pub bitstream: u32,
     /// The residual bits in bitstream
-    pub residue: c_int,
+    pub residue: u32,
     /// The number of bytes written to or read from the buffer so far
-    pub pos: c_int,
+    pub pos: usize,
 }
 
 impl BitstreamState {
@@ -27,7 +24,7 @@ impl BitstreamState {
     }
 
     /// Write the low `bits` bits (1 to 32) of `value` to `c`
-    pub fn put(&mut self, c: &mut [u8], mut value: u32, mut bits: c_int) {
+    pub fn put(&mut self, c: &mut [u8], mut value: u32, mut bits: u32) {
         if bits < 32 {
             value &= (1u32 << bits) - 1;
         }
@@ -48,13 +45,13 @@ impl BitstreamState {
     fn write_bytes(&mut self, c: &mut [u8]) {
         while self.residue >= 8 {
             self.residue -= 8;
-            c[self.pos as usize] = ((self.bitstream >> self.residue) & 0xFF) as u8;
+            c[self.pos] = ((self.bitstream >> self.residue) & 0xFF) as u8;
             self.pos += 1;
         }
     }
 
     /// Read a field of `bits` bits (1 to 32) from `c`
-    pub fn get(&mut self, c: &[u8], mut bits: c_int) -> u32 {
+    pub fn get(&mut self, c: &[u8], mut bits: u32) -> u32 {
         if bits > 24 {
             // Too many bits for one go: split up the operation
             self.read_bytes(c, 24);
@@ -72,9 +69,9 @@ impl BitstreamState {
         }
     }
 
-    fn read_bytes(&mut self, c: &[u8], bits: c_int) {
+    fn read_bytes(&mut self, c: &[u8], bits: u32) {
         while self.residue < bits {
-            self.bitstream = (self.bitstream << 8) | u32::from(c[self.pos as usize]);
+            self.bitstream = (self.bitstream << 8) | u32::from(c[self.pos]);
             self.pos += 1;
             self.residue += 8;
         }
@@ -83,7 +80,7 @@ impl BitstreamState {
     /// Write the bits still held, padded with zeros to a byte
     pub fn flush(&mut self, c: &mut [u8]) {
         if self.residue > 0 {
-            c[self.pos as usize] = ((self.bitstream << (8 - self.residue)) & 0xFF) as u8;
+            c[self.pos] = ((self.bitstream << (8 - self.residue)) & 0xFF) as u8;
             self.pos += 1;
             self.residue = 0;
         }
@@ -94,7 +91,7 @@ impl BitstreamState {
 mod tests {
     use super::*;
 
-    const FIELDS: [(u32, c_int); 7] = [
+    const FIELDS: [(u32, u32); 7] = [
         (0x1, 1),
         (0x5A, 7),
         (0xFFFF_FFFF, 32),
@@ -112,7 +109,7 @@ mod tests {
             w.put(&mut buf, value, bits);
         }
         w.flush(&mut buf);
-        assert_eq!(w.pos, (83 + 7) / 8);
+        assert_eq!(w.pos, 83_usize.div_ceil(8));
         let mut r = BitstreamState::new();
         for (value, bits) in FIELDS {
             let mask = if bits == 32 {

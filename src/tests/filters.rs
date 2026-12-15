@@ -1,10 +1,9 @@
 //! Ported from the C library's tests/test_filters.c: the all-pole and
 //! all-zero filters against a direct reference.
 
-use crate::floating::common::allpole::apfilter;
-use crate::floating::common::allzero::azfilter;
-use crate::floating::common::bvcommon::LPCO;
-use crate::floating::common::typedef::Float;
+use crate::common::allpole::apfilter;
+use crate::common::allzero::azfilter;
+use crate::common::consts::LPCO;
 
 const ORDER: usize = LPCO;
 /// Three 40 sample chunks; within the filters' limit
@@ -12,19 +11,19 @@ const LEN: usize = 120;
 const CHUNK: usize = 40;
 
 /// A stable 8th order filter: poles at radius 0.8
-const A: [Float; ORDER + 1] = [1.0, -0.8, 0.32, -0.1, 0.05, -0.02, 0.01, -0.005, 0.002];
+const A: [f64; ORDER + 1] = [1.0, -0.8, 0.32, -0.1, 0.05, -0.02, 0.01, -0.005, 0.002];
 
-fn input() -> Vec<Float> {
+fn input() -> Vec<f64> {
     let mut seed: u32 = 777;
     (0..LEN)
         .map(|_| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            ((seed >> 16) as i32 - 32768) as Float
+            ((seed >> 16) as i32 - 32768) as f64
         })
         .collect()
 }
 
-fn reference_allpole(x: &[Float]) -> Vec<Float> {
+fn reference_allpole(x: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; x.len()];
     for n in 0..x.len() {
         y[n] = x[n];
@@ -35,13 +34,13 @@ fn reference_allpole(x: &[Float]) -> Vec<Float> {
     y
 }
 
-fn reference_allzero(x: &[Float]) -> Vec<Float> {
+fn reference_allzero(x: &[f64]) -> Vec<f64> {
     (0..x.len())
         .map(|n| (0..=ORDER.min(n)).map(|i| A[i] * x[n - i]).sum())
         .collect()
 }
 
-fn assert_close(got: &[Float], want: &[Float], what: &str) {
+fn assert_close(got: &[f64], want: &[f64], what: &str) {
     for (n, (g, w)) in got.iter().zip(want).enumerate() {
         assert!(
             (g - w).abs() <= 1e-9 * (1.0 + w.abs()),
@@ -125,7 +124,7 @@ fn no_update_preserves_memory() {
 /// Filtering zero samples must leave the filter memory as it was
 #[test]
 fn zero_length_keeps_memory() {
-    let saved: [Float; ORDER] = core::array::from_fn(|i| (i + 1) as Float);
+    let saved: [f64; ORDER] = core::array::from_fn(|i| (i + 1) as f64);
     let (mut mem_ap, mut mem_az) = (saved, saved);
     apfilter(&A, &[], &mut [], &mut mem_ap, true);
     assert_eq!(

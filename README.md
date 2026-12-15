@@ -52,6 +52,13 @@ one batch at a time with all the checks below passing after each:
 - Each routine is a safe function on slices (`apfilter`, `levinson`,
   `BitstreamState::put`, `lspquan`, ...), with Rust unit tests, in the
   module of its C file.
+- The modules were then laid out as Rust modules: the C library's
+  `src/floating/bv16/bv16lspquan.c` is `src/bv16/lspquan.rs`, a private
+  module of the public `bv16` module (`bv16cnst.h` is `consts.rs`,
+  `bv16tables.c` `tables.rs`, `bitpack16.c` `bitpack.rs`), the same for
+  BV32, and the shared code is in `src/common/`. The C `Float` type is
+  `f64`, and the tables have Rust names (`bv16_lspecb1` is
+  `bv16::tables::LSPECB1`).
 - The codec states are `#[repr(C)]` types with the C structs' layout
   (checked against `offsetof()` on the C header in their tests, since C
   programs can read the fields), and the codec loops are their safe methods:

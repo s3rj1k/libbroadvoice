@@ -1,10 +1,9 @@
 //! Ported from the C library's tests/test_lspquan.c: the LSP quantizers
 //! with coincident LSPs, which make some of their weights infinite.
 
-use crate::floating::bv16::bv16lspquan;
-use crate::floating::bv32::bv32lspquan;
-use crate::floating::common::bvcommon::LPCO;
-use crate::floating::common::typedef::Float;
+use crate::bv16::lspquan as bv16lspquan;
+use crate::bv32::lspquan as bv32lspquan;
+use crate::common::consts::LPCO;
 
 const LSPPORDER_MAX: usize = 8;
 const IDX_SENTINEL: i16 = -12345;
@@ -17,7 +16,7 @@ fn coincident_lsps(bv32: bool, dup: Option<usize>) {
     let sizes: &[i16] = if bv32 { &[128, 32, 32] } else { &[128, 128] };
     let what = format!("BV{}, {dup:?}", if bv32 { 32 } else { 16 });
     // A normal, evenly spread LSP vector...
-    let mut lsp: [Float; LPCO] = core::array::from_fn(|i| (i + 1) as Float / (LPCO + 1) as Float);
+    let mut lsp: [f64; LPCO] = core::array::from_fn(|i| (i + 1) as f64 / (LPCO + 1) as f64);
     // ...with one adjacent pair (or everything) made coincident
     match dup {
         None => lsp = [0.5; LPCO],

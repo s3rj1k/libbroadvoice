@@ -2,19 +2,18 @@
 //! ill-conditioned input, corrupted state and hostile bitstreams. (Its
 //! allocation failure tests are C API tests: tests/abi_test.c.)
 
-use crate::bitpack32::{Bv32BitStream, bitpack};
-use crate::floating::bv16::{bv16gaindec, bv16gainquan, bv16lspquan};
-use crate::floating::bv32::bv32decoder::Bv32DecodeState;
-use crate::floating::bv32::{bv32gaindec, bv32gainquan, bv32lspquan};
-use crate::floating::common::a2lsp::a2lsp;
-use crate::floating::common::bvcommon::{DLSPMIN, LPCO, LSPMAX, LSPMIN};
-use crate::floating::common::levdur::levinson;
-use crate::floating::common::stblchck::stblchck;
-use crate::floating::common::stblzlsp::stblz_lsp;
-use crate::floating::common::typedef::Float;
+use crate::bv16::{gaindec as bv16gaindec, gainquan as bv16gainquan, lspquan as bv16lspquan};
+use crate::bv32::bitpack::{Bv32BitStream, bitpack};
+use crate::bv32::decoder::Bv32DecodeState;
+use crate::bv32::{gaindec as bv32gaindec, gainquan as bv32gainquan, lspquan as bv32lspquan};
+use crate::common::a2lsp::a2lsp;
+use crate::common::consts::{DLSPMIN, LPCO, LSPMAX, LSPMIN};
+use crate::common::levdur::levinson;
+use crate::common::stblchck::stblchck;
+use crate::common::stblzlsp::stblz_lsp;
 use core::f64::consts::PI;
 
-fn close(a: Float, b: Float, eps: Float) -> bool {
+fn close(a: f64, b: f64, eps: f64) -> bool {
     (a - b).abs() <= eps
 }
 
@@ -22,9 +21,8 @@ fn close(a: Float, b: Float, eps: Float) -> bool {
 
 /// An ill-conditioned autocorrelation must leave the previous frame's
 /// coefficients in place rather than produce an unstable filter
-fn check_levinson_keeps_old(r: &[Float; LPCO + 1]) {
-    let old: [Float; LPCO + 1] =
-        core::array::from_fn(|i| if i == 0 { 1.0 } else { 0.1 * i as Float });
+fn check_levinson_keeps_old(r: &[f64; LPCO + 1]) {
+    let old: [f64; LPCO + 1] = core::array::from_fn(|i| if i == 0 { 1.0 } else { 0.1 * i as f64 });
     let (mut a, mut old_a) = ([-99.0; LPCO + 1], old);
     levinson(r, &mut a, &mut old_a);
     for i in 0..=LPCO {
@@ -38,7 +36,7 @@ fn check_levinson_keeps_old(r: &[Float; LPCO + 1]) {
     }
 }
 
-fn autocorrelation(head: &[Float]) -> [Float; LPCO + 1] {
+fn autocorrelation(head: &[f64]) -> [f64; LPCO + 1] {
     let mut r = [0.0; LPCO + 1];
     r[..head.len()].copy_from_slice(head);
     r
@@ -64,7 +62,7 @@ fn levinson_ill_conditioned_later_order() {
 #[test]
 fn levinson_well_conditioned_updates_old() {
     // A first order AR process
-    let r: [Float; LPCO + 1] = core::array::from_fn(|i| 0.9f64.powi(i as i32));
+    let r: [f64; LPCO + 1] = core::array::from_fn(|i| 0.9f64.powi(i as i32));
     let (mut a, mut old_a) = ([0.0; LPCO + 1], [0.0; LPCO + 1]);
     levinson(&r, &mut a, &mut old_a);
     assert!(close(a[0], 1.0, 1e-12));
@@ -77,11 +75,11 @@ fn levinson_well_conditioned_updates_old() {
 
 /*- LPC to LSP conversion --------------------------------------------------*/
 
-fn spread_lsps() -> [Float; LPCO] {
-    core::array::from_fn(|i| (i + 1) as Float / (LPCO + 1) as Float)
+fn spread_lsps() -> [f64; LPCO] {
+    core::array::from_fn(|i| (i + 1) as f64 / (LPCO + 1) as f64)
 }
 
-fn assert_lsps_in_range(lsp: &[Float; LPCO]) {
+fn assert_lsps_in_range(lsp: &[f64; LPCO]) {
     for (i, &v) in lsp.iter().enumerate() {
         assert!(v.is_finite() && (0.0..=1.0).contains(&v), "lsp[{i}] = {v}");
     }
@@ -110,7 +108,7 @@ fn a2lsp_roots_on_unit_circle() {
     let mut order = 0;
     for k in 1..=LPCO / 2 {
         // Multiply by 1 - 2cos(theta)z^-1 + z^-2
-        let c = -2.0 * (PI * k as Float / 12.0).cos();
+        let c = -2.0 * (PI * k as f64 / 12.0).cos();
         for i in (0..=order + 2).rev() {
             let mut v = if i <= order { pc[i] } else { 0.0 };
             if i >= 1 && i - 1 <= order {
@@ -135,7 +133,7 @@ fn a2lsp_root_interpolation_zero_interval() {
     // ends are exactly zero it must not divide by zero.
     // This predictor was found by search: its first LSP polynomial
     // evaluates to exactly 0.0, in IEEE double arithmetic without fused
-    // multiply-add, at grid[1] and at grid[1] + (grid[0] - grid[1])/16,
+    // multiply-add, at GRID[1] and at GRID[1] + (GRID[0] - GRID[1])/16,
     // which are the two ends of the final bisection interval. (The C
     // test's hexadecimal literals, as bits.)
     let pc = [
@@ -163,7 +161,7 @@ fn stblchck_rejects_bad_vectors() {
     assert!(stblchck(&[0.1, 0.2, 0.3]));
 }
 
-fn check_lsp_valid(lsp: &[Float; LPCO]) {
+fn check_lsp_valid(lsp: &[f64; LPCO]) {
     assert!(
         lsp[0] >= LSPMIN - 1e-12,
         "lsp[0] = {} below the minimum",
@@ -200,7 +198,7 @@ fn stblz_lsp_all_near_zero() {
 
 #[test]
 fn stblz_lsp_reversed() {
-    let mut lsp: [Float; LPCO] = core::array::from_fn(|i| 0.9 - 0.1 * i as Float);
+    let mut lsp: [f64; LPCO] = core::array::from_fn(|i| 0.9 - 0.1 * i as f64);
     stblz_lsp(&mut lsp);
     check_lsp_valid(&lsp);
 }
@@ -211,7 +209,7 @@ const MAX_LGPORDER: usize = 16;
 
 /// Previous gains far outside the limit table must be clamped to its
 /// edges: prevlg[0], prevlg[1], level
-const EXTREME_PREVLG: [[Float; 3]; 2] = [[200.0, -200.0, -200.0], [-200.0, 200.0, 200.0]];
+const EXTREME_PREVLG: [[f64; 3]; 2] = [[200.0, -200.0, -200.0], [-200.0, 200.0, 200.0]];
 
 #[test]
 fn bv16_gaindec_extreme_history() {
@@ -287,7 +285,7 @@ fn gainquan_extreme_history() {
 fn check_lspquan_garbage(bv32: bool) {
     // Ordered LSPs (so the weights stay finite), with a wildly wrong
     // predictor memory: every candidate the quantizer can build is unstable
-    let lsp: [Float; LPCO] = core::array::from_fn(|i| 0.05 + 0.1 * i as Float);
+    let lsp: [f64; LPCO] = core::array::from_fn(|i| 0.05 + 0.1 * i as f64);
     let mut lsppm = [-100.0; LPCO * 16];
     let mut lspq = [0.0; LPCO];
     let mut lspidx = [-1i16; 3];
