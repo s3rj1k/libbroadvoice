@@ -37,3 +37,27 @@ pub const LTMOFF: usize = MAXPP1;
 pub const XOFF: usize = MAXPP1;
 /// Encoder buffer length
 pub const LX: usize = XOFF + FRSZ;
+
+/// Log-gain predictor order
+pub const LGPORDER: usize = 16;
+/// Log-gain prediction error codebook size
+pub const LGPECBSZ: usize = 32;
+/// 1 / SFRSZ
+pub const INVSFRSZ: Float = 1.0 / SFRSZ as Float;
+/// Minimum log-gain (packet loss concealment)
+pub const MINLG: Float = -2.0;
+/// Threshold of the minimum log-gain
+pub const TMINLG: Float = 0.25;
+/// Log-gain predictor order (packet loss concealment)
+pub const GPO: usize = 16;
+/// Minimum decoded log-gain
+pub const MINE: Float = -2.0;
+/// Lower bound of the level, and of the log-gain change, in the log-gain
+/// change limit table
+pub const LGLB: Float = -24.0;
+pub const GCLB: Float = -8.0;
+/// Columns and rows of the log-gain change limit table
+pub const NGB: usize = 18;
+pub const NGCB: usize = 11;
+/// Saturation of the count of frames held by the log-gain change limit
+pub const NCLGLIM_TRAPPED: i16 = 50;

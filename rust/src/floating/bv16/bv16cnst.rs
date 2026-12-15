@@ -39,3 +39,35 @@ pub const LTMOFF: usize = MAXPP1;
 
 /// Decimation factor of the coarse pitch search
 pub const DECF: usize = 4;
+
+/// Log-gain prediction error codebook size
+pub const LGPECBSZ: usize = 16;
+/// 1 / FRSZ
+pub const INVFRSZ: Float = 1.0 / FRSZ as Float;
+/// Minimum log-gain (packet loss concealment)
+pub const MINLG: Float = 0.0;
+/// Threshold of the minimum log-gain
+pub const TMINLG: Float = 1.0;
+/// Log-gain predictor order (packet loss concealment)
+pub const GPO: usize = 8;
+/// Lower bound of the level, and of the log-gain change, in the log-gain
+/// change limit table
+pub const LGLB: Float = -24.0;
+pub const LGCLB: Float = -8.0;
+/// Columns and rows of the log-gain change limit table
+pub const NGB: usize = 18;
+pub const NGCB: usize = 12;
+
+/// Start of the current frame in the decoder's signal buffer
+pub const XQOFF: usize = MAXPP1;
+/// Decoder signal buffer length
+pub const LXQ: usize = XQOFF + FRSZ;
+
+// Long-term postfilter
+/// Pitch search range around the decoded pitch
+pub const DPPQNS: usize = 4;
+/// Samples of interpolation from the previous postfilter
+pub const NINT: usize = 20;
+pub const ATHLD1: Float = 0.55;
+pub const ATHLD2: Float = 0.80;
+pub const SCLTPF: Float = 0.3;

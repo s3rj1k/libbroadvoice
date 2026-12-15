@@ -1,93 +1,89 @@
-extern "C" {
-    fn pow(__x: ::core::ffi::c_double, __y: ::core::ffi::c_double) -> ::core::ffi::c_double;
-    static bv16_idxord: [::core::ffi::c_int; 16];
-    static bv16_lgpecb: [Float; 16];
-    static bv16_lgp: [Float; 8];
-    static bv16_lgmean: Float;
-    static bv16_lgclimit: [Float; 216];
+//! Ported from src/floating/bv16/bv16gainquan.c: gain quantization.
+
+use super::bv16cnst::{LGCLB, LGLB, LGPECBSZ, LGPORDER, NGB, NGCB};
+use super::bv16tables::{bv16_idxord, bv16_lgclimit, bv16_lgmean, bv16_lgp, bv16_lgpecb};
+use crate::ffi::slice_mut;
+use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
+
+/// The index in the log-gain change limit table for the last two log-gains
+/// `prevlg` and the input level `level`, both clamped to the table.
+///
+/// The C casts of values beyond the int range (undefined behaviour) gave
+/// INT_MIN on x86 and saturated on arm64; here they saturate.
+pub(crate) fn lgclimit_index(prevlg: &[Float], level: Float) -> usize {
+    let i = (((prevlg[0] - level - LGLB) * 0.5) as c_int).clamp(0, NGB as c_int - 1);
+    let n = (((prevlg[0] - prevlg[1] - LGCLB) * 0.5) as c_int).clamp(0, NGCB as c_int - 1);
+    i as usize * NGCB + n as usize
 }
-pub type Float = ::core::ffi::c_double;
-#[no_mangle]
-pub unsafe extern "C" fn gainquan(
-    mut gainq: *mut Float,
-    mut lg: Float,
-    mut lgpm: *mut Float,
-    mut prevlg: *mut Float,
-    mut level: Float,
-) -> ::core::ffi::c_int {
-    let mut elg: Float = 0.;
-    let mut lgpe: Float = 0.;
-    let mut limit: Float = 0.;
-    let mut dmin: Float = 0.;
-    let mut d: Float = 0.;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut n: ::core::ffi::c_int = 0;
-    let mut gidx: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    let mut p_gidx: *const ::core::ffi::c_int = ::core::ptr::null::<::core::ffi::c_int>();
-    elg = bv16_lgmean;
-    i = 0 as ::core::ffi::c_int;
-    while i < LGPORDER {
-        elg += bv16_lgp[i as usize] * *lgpm.offset(i as isize);
-        i += 1;
+
+/// Quantize the log-gain `lg` with the log-gain predictor memory `lgpm`
+/// (LGPORDER), limiting the change from the last two quantized log-gains
+/// `prevlg` (2) at the input level `level`; update `lgpm` and `prevlg`.
+/// Return the codebook index and the quantized linear gain.
+pub fn gainquan(
+    lg: Float,
+    lgpm: &mut [Float],
+    prevlg: &mut [Float],
+    level: Float,
+) -> (usize, Float) {
+    // The estimated log-gain
+    let mut elg = bv16_lgmean;
+    for i in 0..LGPORDER {
+        elg += bv16_lgp[i] * lgpm[i];
     }
-    lgpe = lg - elg;
-    dmin = 1e30f64 as Float;
-    p_gidx = &raw const bv16_idxord as *const ::core::ffi::c_int;
-    i = 0 as ::core::ffi::c_int;
-    while i < LGPECBSZ {
-        let fresh0 = p_gidx;
-        p_gidx = p_gidx.offset(1);
-        d = lgpe - bv16_lgpecb[*fresh0 as usize];
-        if d < 0.0f64 {
-            d = -d;
-        }
+    // Scalar quantization of the prediction error, through the codebook in
+    // ascending order
+    let lgpe = lg - elg;
+    let mut dmin = 1e30;
+    let mut gidx = 0;
+    for (i, &k) in bv16_idxord.iter().take(LGPECBSZ).enumerate() {
+        let d = (lgpe - bv16_lgpecb[k as usize]).abs();
         if d < dmin {
             dmin = d;
             gidx = i;
         }
-        i += 1;
     }
-    *gainq = bv16_lgpecb[bv16_idxord[gidx as usize] as usize] + elg;
-    i = ((*prevlg.offset(0 as ::core::ffi::c_int as isize) as ::core::ffi::c_double
-        - level as ::core::ffi::c_double
-        - LGLB as ::core::ffi::c_double)
-        * 0.5f64) as ::core::ffi::c_int;
-    if i >= NGB {
-        i = NGB - 1 as ::core::ffi::c_int;
-    } else if i < 0 as ::core::ffi::c_int {
-        i = 0 as ::core::ffi::c_int;
+    let mut gainq = bv16_lgpecb[bv16_idxord[gidx] as usize] + elg;
+    // The quantized log-gain must not exceed the maximum change allowed
+    let limit = prevlg[0] + bv16_lgclimit[lgclimit_index(prevlg, level)];
+    while gainq > limit && gidx > 0 {
+        gidx -= 1;
+        gainq = bv16_lgpecb[bv16_idxord[gidx] as usize] + elg;
     }
-    n = ((*prevlg.offset(0 as ::core::ffi::c_int as isize) as ::core::ffi::c_double
-        - *prevlg.offset(1 as ::core::ffi::c_int as isize) as ::core::ffi::c_double
-        - LGCLB as ::core::ffi::c_double)
-        * 0.5f64) as ::core::ffi::c_int;
-    if n >= NGCB {
-        n = NGCB - 1 as ::core::ffi::c_int;
-    } else if n < 0 as ::core::ffi::c_int {
-        n = 0 as ::core::ffi::c_int;
-    }
-    i = i * NGCB + n;
-    limit = *prevlg.offset(0 as ::core::ffi::c_int as isize) + bv16_lgclimit[i as usize];
-    while *gainq > limit && gidx > 0 as ::core::ffi::c_int {
-        gidx -= 1 as ::core::ffi::c_int;
-        *gainq = bv16_lgpecb[bv16_idxord[gidx as usize] as usize] + elg;
-    }
-    gidx = bv16_idxord[gidx as usize];
-    *prevlg.offset(1 as ::core::ffi::c_int as isize) =
-        *prevlg.offset(0 as ::core::ffi::c_int as isize);
-    *prevlg.offset(0 as ::core::ffi::c_int as isize) = *gainq;
-    i = LGPORDER - 1 as ::core::ffi::c_int;
-    while i > 0 as ::core::ffi::c_int {
-        *lgpm.offset(i as isize) = *lgpm.offset((i - 1 as ::core::ffi::c_int) as isize);
-        i -= 1;
-    }
-    *lgpm.offset(0 as ::core::ffi::c_int as isize) = bv16_lgpecb[gidx as usize];
-    *gainq = pow(2.0f64, 0.5f64 * *gainq) as Float;
-    return gidx;
+    // The true codebook index
+    let gidx = bv16_idxord[gidx] as usize;
+    // Update the log-gain predictor memory
+    prevlg[1] = prevlg[0];
+    prevlg[0] = gainq;
+    lgpm.copy_within(0..LGPORDER - 1, 1);
+    lgpm[0] = bv16_lgpecb[gidx];
+    // The linear gain
+    (gidx, (2.0 as Float).powf(0.5 * gainq))
 }
-pub const LGPORDER: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const LGPECBSZ: ::core::ffi::c_int = 16 as ::core::ffi::c_int;
-pub const LGLB: ::core::ffi::c_int = -(24 as ::core::ffi::c_int);
-pub const LGCLB: ::core::ffi::c_int = -(8 as ::core::ffi::c_int);
-pub const NGB: ::core::ffi::c_int = 18 as ::core::ffi::c_int;
-pub const NGCB: ::core::ffi::c_int = 12 as ::core::ffi::c_int;
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `gainquan`.
+///
+/// # Safety
+///
+/// `gainq` must be valid for one element, `lgpm` for LGPORDER and
+/// `prevlg` for 2.
+#[export_name = "gainquan"]
+pub unsafe extern "C" fn c_gainquan(
+    gainq: *mut Float,
+    lg: Float,
+    lgpm: *mut Float,
+    prevlg: *mut Float,
+    level: Float,
+) -> c_int {
+    let (gidx, g) = gainquan(
+        lg,
+        slice_mut(lgpm, LGPORDER as c_int),
+        slice_mut(prevlg, 2),
+        level,
+    );
+    *gainq = g;
+    gidx as c_int
+}

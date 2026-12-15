@@ -1,135 +1,191 @@
-extern "C" {
-    fn sqrt(__x: ::core::ffi::c_double) -> ::core::ffi::c_double;
+//! Ported from src/floating/bv16/bv16postfilter.c: the long-term
+//! (pitch) postfilter of the BV16 decoder.
+
+use super::bv16cnst::{ATHLD1, ATHLD2, DPPQNS, FRSZ, LXQ, MAXPP, MINPP, NINT, SCLTPF, XQOFF};
+use crate::ffi::{slice, slice_mut};
+use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
+
+/// The postfilter's state (fields of the decoder state)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Postfilter {
+    /// Moving average of the postfilter coefficient
+    pub ma_a: Float,
+    /// The previous frame's filter: gain and pitch tap
+    pub b_prv: [Float; 2],
+    /// The previous frame's pitch period
+    pub pp_prv: c_int,
 }
-pub type Float = ::core::ffi::c_double;
-#[no_mangle]
-pub unsafe extern "C" fn postfilter(
-    mut s: *mut Float,
-    mut pp: ::core::ffi::c_int,
-    mut ma_a: *mut Float,
-    mut b_prv: *mut Float,
-    mut pp_prv: *mut ::core::ffi::c_int,
-    mut e: *mut Float,
-) {
-    let mut n: ::core::ffi::c_int = 0;
-    let mut gain: Float = 0.;
-    let mut w1: Float = 0.;
-    let mut w2: Float = 0.;
-    let mut ppt: ::core::ffi::c_int = 0;
-    let mut pptmin: ::core::ffi::c_int = 0;
-    let mut pptmax: ::core::ffi::c_int = 0;
-    let mut ppnew: ::core::ffi::c_int = 0;
-    let mut Rx0x1Sq: Float = 0.;
-    let mut Rx0Rx1: Float = 0.;
-    let mut Rx0x1Sqmax: Float = 0.;
-    let mut Rx0Rx1max: Float = 0.;
-    let mut Rx0x1max: Float = 0.;
-    let mut bi0: Float = 0.;
-    let mut bi1c: Float = 0.;
-    let mut bi1p: Float = 0.;
-    let mut Rx0x1: Float = 0.;
-    let mut Rx0: Float = 0.;
-    let mut Rx1: Float = 0.;
-    let mut Rxf: Float = 0.;
-    let mut a: Float = 0.;
-    let mut b: [Float; 2] = [0.; 2];
-    pptmin = pp - DPPQNS;
-    pptmax = pp + DPPQNS;
-    if pptmin < MINPP {
-        pptmin = MINPP;
-        pptmax = pptmin + 2 as ::core::ffi::c_int * DPPQNS;
-    } else if pptmax > MAXPP {
-        pptmax = MAXPP;
-        pptmin = pptmax - 2 as ::core::ffi::c_int * DPPQNS;
+
+/// Postfilter the frame of `s` (LXQ: the memory, then the frame at XQOFF)
+/// into `e` (FRSZ): a pitch search within DPPQNS of the decoded pitch
+/// period `pp`, an all-zero pitch filter normalized to the frame's energy,
+/// interpolated over the first NINT samples from the previous frame's.
+pub fn postfilter(s: &[Float], pp: c_int, st: &mut Postfilter, e: &mut [Float]) {
+    let s = &s[..LXQ];
+    let e = &mut e[..FRSZ];
+    let x0 = &s[XQOFF..XQOFF + FRSZ];
+    // At sample n of the frame, the signal ppt samples earlier
+    let past = |n: usize, ppt: usize| s[XQOFF + n - ppt];
+
+    // Pitch search around the decoded pitch
+    let (dpp, minpp, maxpp) = (DPPQNS as c_int, MINPP as c_int, MAXPP as c_int);
+    let (mut pptmin, mut pptmax) = (pp - dpp, pp + dpp);
+    if pptmin < minpp {
+        pptmin = minpp;
+        pptmax = pptmin + 2 * dpp;
+    } else if pptmax > maxpp {
+        pptmax = maxpp;
+        pptmin = pptmax - 2 * dpp;
     }
-    Rx0 = 0.0f64 as Float;
-    Rx1 = 0.0f64 as Float;
-    Rx0x1 = 0.0f64 as Float;
-    n = 0 as ::core::ffi::c_int;
-    while n < FRSZ {
-        Rx0 += *s.offset((XQOFF + n) as isize) * *s.offset((XQOFF + n) as isize);
-        Rx1 += *s.offset((XQOFF + n - pptmin) as isize) * *s.offset((XQOFF + n - pptmin) as isize);
-        Rx0x1 += *s.offset((XQOFF + n) as isize) * *s.offset((XQOFF + n - pptmin) as isize);
-        n += 1;
+    let (pptmin, pptmax) = (pptmin as usize, pptmax as usize);
+    let mut rx0 = 0.0;
+    let mut rx1 = 0.0;
+    let mut rx0x1 = 0.0;
+    for (n, &x) in x0.iter().enumerate() {
+        rx0 += x * x;
+        rx1 += past(n, pptmin) * past(n, pptmin);
+        rx0x1 += x * past(n, pptmin);
     }
-    ppnew = pptmin;
-    Rx0Rx1max = Rx0 * Rx1;
-    Rx0x1max = Rx0x1;
-    Rx0x1Sqmax = Rx0x1 * Rx0x1;
-    ppt = pptmin + 1 as ::core::ffi::c_int;
-    while ppt <= pptmax {
-        Rx1 -= *s.offset((XQOFF + FRSZ - ppt) as isize) * *s.offset((XQOFF + FRSZ - ppt) as isize);
-        Rx1 += *s.offset((XQOFF - ppt) as isize) * *s.offset((XQOFF - ppt) as isize);
-        Rx0Rx1 = Rx0 * Rx1;
-        Rx0x1 = 0.0f64 as Float;
-        n = 0 as ::core::ffi::c_int;
-        while n < FRSZ {
-            Rx0x1 += *s.offset((XQOFF + n) as isize) * *s.offset((XQOFF + n - ppt) as isize);
-            n += 1;
+    let mut ppnew = pptmin;
+    let mut rx0rx1max = rx0 * rx1;
+    let mut rx0x1max = rx0x1;
+    let mut rx0x1sqmax = rx0x1 * rx0x1;
+    for ppt in pptmin + 1..=pptmax {
+        // Slide the energy window one sample back
+        rx1 -= past(FRSZ, ppt) * past(FRSZ, ppt);
+        rx1 += past(0, ppt) * past(0, ppt);
+        let rx0rx1 = rx0 * rx1;
+        let mut rx0x1 = 0.0;
+        for (n, &x) in x0.iter().enumerate() {
+            rx0x1 += x * past(n, ppt);
         }
-        Rx0x1Sq = Rx0x1 * Rx0x1;
-        if Rx0x1Sq * Rx0Rx1max > Rx0x1Sqmax * Rx0Rx1 {
+        let rx0x1sq = rx0x1 * rx0x1;
+        if rx0x1sq * rx0rx1max > rx0x1sqmax * rx0rx1 {
             ppnew = ppt;
-            Rx0x1Sqmax = Rx0x1Sq;
-            Rx0x1max = Rx0x1;
-            Rx0Rx1max = Rx0Rx1;
+            rx0x1sqmax = rx0x1sq;
+            rx0x1max = rx0x1;
+            rx0rx1max = rx0rx1;
         }
-        ppt += 1;
     }
-    if Rx0Rx1max == 0.0f64 || Rx0x1max <= 0.0f64 {
-        a = 0.0f64 as Float;
+
+    // The all-zero pitch postfilter
+    let mut a = if rx0rx1max == 0.0 || rx0x1max <= 0.0 {
+        0.0
     } else {
-        a = (Rx0x1max as ::core::ffi::c_double / sqrt(Rx0Rx1max as ::core::ffi::c_double)) as Float;
+        rx0x1max / rx0rx1max.sqrt()
+    };
+    st.ma_a = 0.75 * st.ma_a + 0.25 * a;
+    if st.ma_a < ATHLD1 && a < ATHLD2 {
+        a = 0.0;
     }
-    *ma_a = 0.75f64 * *ma_a + 0.25f64 * a;
-    if *ma_a < ATHLD1 && a < ATHLD2 {
-        a = 0.0f64 as Float;
+    let b1 = SCLTPF * a;
+
+    // The normalization energies
+    let mut rxf = 0.0;
+    for n in 0..FRSZ {
+        e[n] = x0[n] + b1 * past(n, ppnew);
+        rxf += e[n] * e[n];
     }
-    b[1 as ::core::ffi::c_int as usize] = ScLTPF * a;
-    Rxf = 0.0f64 as Float;
-    n = 0 as ::core::ffi::c_int;
-    while n < FRSZ {
-        *e.offset(n as isize) = *s.offset((XQOFF + n) as isize)
-            + b[1 as ::core::ffi::c_int as usize] * *s.offset((XQOFF + n - ppnew) as isize);
-        Rxf += *e.offset(n as isize) * *e.offset(n as isize);
-        n += 1;
-    }
-    if Rx0 == 0.0f64 || Rxf == 0.0f64 {
-        gain = 1.0f64 as Float;
+    // Rx0 == 0 implies Rxf == 0, and Rxf cannot be 0 otherwise; the check
+    // is kept as a division guard
+    let gain = if rx0 == 0.0 || rxf == 0.0 {
+        1.0
     } else {
-        gain = sqrt(Rx0 as ::core::ffi::c_double / Rxf as ::core::ffi::c_double) as Float;
+        (rx0 / rxf).sqrt()
+    };
+
+    // Interpolate from the previous postfilter to the current one
+    let b = [gain, gain * b1];
+    let pp_prv = st.pp_prv as usize;
+    for n in 0..NINT {
+        let w1 = (n + 1) as Float / (NINT + 1) as Float;
+        let w2 = 1.0 - w1;
+        let bi0 = w1 * b[0] + w2 * st.b_prv[0];
+        let bi1c = w1 * b[1];
+        let bi1p = w2 * st.b_prv[1];
+        e[n] = bi1c * past(n, ppnew) + bi1p * past(n, pp_prv) + bi0 * x0[n];
     }
-    b[0 as ::core::ffi::c_int as usize] = gain;
-    b[1 as ::core::ffi::c_int as usize] = gain * b[1 as ::core::ffi::c_int as usize];
-    n = 0 as ::core::ffi::c_int;
-    while n < NINT {
-        w1 = (n + 1 as ::core::ffi::c_int) as Float / (NINT + 1 as ::core::ffi::c_int) as Float;
-        w2 = 1.0f64 - w1;
-        bi0 = w1 * b[0 as ::core::ffi::c_int as usize]
-            + w2 * *b_prv.offset(0 as ::core::ffi::c_int as isize);
-        bi1c = w1 * b[1 as ::core::ffi::c_int as usize];
-        bi1p = w2 * *b_prv.offset(1 as ::core::ffi::c_int as isize);
-        *e.offset(n as isize) = bi1c * *s.offset((XQOFF + n - ppnew) as isize)
-            + bi1p * *s.offset((XQOFF + n - *pp_prv) as isize)
-            + bi0 * *s.offset((XQOFF + n) as isize);
-        n += 1;
+    for v in &mut e[NINT..] {
+        *v *= gain;
     }
-    n = NINT;
-    while n < FRSZ {
-        *e.offset(n as isize) = gain * *e.offset(n as isize);
-        n += 1;
-    }
-    *b_prv.offset(0 as ::core::ffi::c_int as isize) = b[0 as ::core::ffi::c_int as usize];
-    *b_prv.offset(1 as ::core::ffi::c_int as isize) = b[1 as ::core::ffi::c_int as usize];
-    *pp_prv = ppnew;
+
+    // Save the state
+    st.b_prv = b;
+    st.pp_prv = ppnew as c_int;
 }
-pub const FRSZ: ::core::ffi::c_int = 40 as ::core::ffi::c_int;
-pub const MAXPP: ::core::ffi::c_int = 137 as ::core::ffi::c_int;
-pub const MINPP: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
-pub const MAXPP1: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const XQOFF: ::core::ffi::c_int = MAXPP + 1 as ::core::ffi::c_int;
-pub const DPPQNS: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
-pub const NINT: ::core::ffi::c_int = 20 as ::core::ffi::c_int;
-pub const ATHLD1: ::core::ffi::c_double = 0.55f64;
-pub const ATHLD2: ::core::ffi::c_double = 0.80f64;
-pub const ScLTPF: ::core::ffi::c_double = 0.3f64;
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `postfilter`.
+///
+/// # Safety
+///
+/// `s` must be valid for LXQ elements, `e` for FRSZ (not overlapping `s`),
+/// `b_prv` for 2, `ma_a` and `pp_prv` for one.
+#[export_name = "postfilter"]
+pub unsafe extern "C" fn c_postfilter(
+    s: *mut Float,
+    pp: c_int,
+    ma_a: *mut Float,
+    b_prv: *mut Float,
+    pp_prv: *mut c_int,
+    e: *mut Float,
+) {
+    let mut st = Postfilter {
+        ma_a: *ma_a,
+        b_prv: [*b_prv, *b_prv.add(1)],
+        pp_prv: *pp_prv,
+    };
+    postfilter(
+        slice(s, LXQ as c_int),
+        pp,
+        &mut st,
+        slice_mut(e, FRSZ as c_int),
+    );
+    *ma_a = st.ma_a;
+    *b_prv = st.b_prv[0];
+    *b_prv.add(1) = st.b_prv[1];
+    *pp_prv = st.pp_prv;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn silence_stays_silent() {
+        let s = [0.0; LXQ];
+        let mut e = [1.0; FRSZ];
+        let mut st = Postfilter {
+            ma_a: 0.0,
+            b_prv: [1.0, 0.0],
+            pp_prv: 50,
+        };
+        postfilter(&s, 50, &mut st, &mut e);
+        assert!(e.iter().all(|&v| v == 0.0));
+        assert_eq!(st.b_prv, [1.0, 0.0]);
+    }
+
+    #[test]
+    fn locks_on_the_period_and_keeps_the_energy() {
+        let s: Vec<Float> = (0..LXQ)
+            .map(|n| ((n % 45) as Float - 22.0) * 50.0)
+            .collect();
+        let mut st = Postfilter {
+            ma_a: 0.9,
+            b_prv: [1.0, 0.0],
+            pp_prv: 45,
+        };
+        let mut e = [0.0; FRSZ];
+        for _ in 0..3 {
+            postfilter(&s, 46, &mut st, &mut e);
+        }
+        assert_eq!(st.pp_prv, 45);
+        assert!(st.b_prv[1] > 0.0);
+        // The filter is normalized to the frame's energy
+        let ein: Float = s[XQOFF..].iter().map(|v| v * v).sum();
+        let eout: Float = e.iter().map(|v| v * v).sum();
+        assert!((eout / ein - 1.0).abs() < 1e-9, "{eout} vs {ein}");
+    }
+}

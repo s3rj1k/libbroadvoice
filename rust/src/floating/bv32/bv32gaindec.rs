@@ -1,132 +1,152 @@
-extern "C" {
-    fn log(__x: ::core::ffi::c_double) -> ::core::ffi::c_double;
-    fn pow(__x: ::core::ffi::c_double, __y: ::core::ffi::c_double) -> ::core::ffi::c_double;
-    fn fabs(__x: ::core::ffi::c_double) -> ::core::ffi::c_double;
-    static bv32_lgpecb: [Float; 32];
-    static bv32_lgp: [Float; 16];
-    static bv32_lgmean: Float;
-    static bv32_lgclimit: [Float; 198];
-    static bv32_lgpecb_nh: [Float; 31];
+//! Ported from src/floating/bv32/bv32gaindec.c: gain decoding, and the gain
+//! memory updates of packet loss concealment.
+
+use super::bv32cnst::{GPO, INVSFRSZ, LGPECBSZ, LGPORDER, MINE, MINLG, NCLGLIM_TRAPPED, TMINLG};
+use super::bv32gainquan::lgclimit_index;
+use super::bv32tables::{bv32_lgclimit, bv32_lgmean, bv32_lgp, bv32_lgpecb, bv32_lgpecb_nh};
+use crate::ffi::slice_mut;
+use crate::floating::common::typedef::Float;
+
+/// Decode the gain of codebook index `gidx` with the log-gain predictor
+/// memory `lgpm` (LGPORDER), limiting the change from the last two log-gains
+/// `prevlg` (2) at the input level `level` unless `lctimer` is running;
+/// update `lgpm` and `prevlg`. `nclglim` counts the consecutive frames held
+/// by the limit (saturating at NCLGLIM_TRAPPED). Return the linear gain and
+/// the log-gain.
+pub fn gaindec(
+    gidx: usize,
+    lgpm: &mut [Float],
+    prevlg: &mut [Float],
+    level: Float,
+    nclglim: &mut i16,
+    lctimer: i16,
+) -> (Float, Float) {
+    // The estimated log-gain, with the mean restored
+    let mut elg = bv32_lgmean;
+    for i in 0..LGPORDER {
+        elg += bv32_lgp[i] * lgpm[i];
+    }
+    // The decoded log-gain
+    let mut lgq = bv32_lgpecb[gidx] + elg;
+    // Next higher gain: avoid thresholding when the encoder's quantization
+    // made it just below the threshold
+    if gidx < LGPECBSZ - 1 {
+        let lgq_nh = bv32_lgpecb_nh[gidx] + elg;
+        if lgq < MINE && (lgq_nh - MINE).abs() < (lgq - MINE).abs() {
+            lgq = MINE;
+        }
+    }
+    // The maximum log-gain change allowed
+    let limit = bv32_lgclimit[lgclimit_index(prevlg, level)];
+    // Update the log-gain predictor memory; if the decoded log-gain exceeds
+    // the limit, use the log-gain of the previous frame
+    lgpm.copy_within(0..LGPORDER - 1, 1);
+    let lgc = lgq - prevlg[0];
+    if lgc > limit && gidx > 0 && lctimer == 0 {
+        lgq = prevlg[0];
+        lgpm[0] = lgq - elg;
+        *nclglim += 1;
+        if *nclglim > NCLGLIM_TRAPPED {
+            *nclglim = NCLGLIM_TRAPPED;
+        }
+    } else {
+        lgpm[0] = bv32_lgpecb[gidx];
+        *nclglim = 0;
+    }
+    prevlg[1] = prevlg[0];
+    prevlg[0] = lgq;
+    ((2.0 as Float).powf(0.5 * lgq), lgq)
 }
-pub type __int16_t = i16;
-pub type int16_t = __int16_t;
-pub type Float = ::core::ffi::c_double;
-#[no_mangle]
-pub unsafe extern "C" fn bv32_gaindec(
-    mut lgq: *mut Float,
-    mut gidx: int16_t,
-    mut lgpm: *mut Float,
-    mut prevlg: *mut Float,
-    mut level: Float,
-    mut nclglim: *mut int16_t,
-    mut lctimer: int16_t,
+
+/// Update the log-gain quantizer memory `lgeqm` (GPO) and the last two
+/// quantized log-gains `lgqm` (2) from the energy `e` of the excitation of
+/// a concealed subframe
+pub fn gainplc(e: Float, lgeqm: &mut [Float], lgqm: &mut [Float]) {
+    let pe = INVSFRSZ * e;
+    let lg = if pe - TMINLG > 0.0 {
+        pe.ln() / (2.0 as Float).ln()
+    } else {
+        MINLG
+    };
+    let mrlg = lg - bv32_lgmean;
+    let mut elg = 0.0;
+    for k in 0..GPO {
+        elg += bv32_lgp[k] * lgeqm[k];
+    }
+    // The predicted log-gain error
+    let lge = mrlg - elg;
+    lgeqm.copy_within(0..GPO - 1, 1);
+    lgeqm[0] = lge;
+    lgqm[1] = lgqm[0];
+    lgqm[0] = lg;
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `bv32_gaindec`.
+///
+/// # Safety
+///
+/// `lgpm` must be valid for LGPORDER elements, `prevlg` for 2, the others
+/// for one; `gidx` a codebook index.
+#[export_name = "bv32_gaindec"]
+pub unsafe extern "C" fn c_gaindec(
+    lgq: *mut Float,
+    gidx: i16,
+    lgpm: *mut Float,
+    prevlg: *mut Float,
+    level: Float,
+    nclglim: *mut i16,
+    lctimer: i16,
 ) -> Float {
-    let mut gainq: Float = 0.;
-    let mut elg: Float = 0.;
-    let mut lgc: Float = 0.;
-    let mut lgq_nh: Float = 0.;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut n: ::core::ffi::c_int = 0;
-    let mut k: ::core::ffi::c_int = 0;
-    elg = bv32_lgmean;
-    i = 0 as ::core::ffi::c_int;
-    while i < LGPORDER {
-        elg += bv32_lgp[i as usize] * *lgpm.offset(i as isize);
-        i += 1;
-    }
-    *lgq = bv32_lgpecb[gidx as usize] + elg;
-    if (gidx as ::core::ffi::c_int) < LGPECBSZ - 1 as ::core::ffi::c_int {
-        lgq_nh = bv32_lgpecb_nh[gidx as usize] + elg;
-        if *lgq < MinE && fabs(lgq_nh as ::core::ffi::c_double - MinE) < fabs(*lgq - MinE) {
-            *lgq = MinE as Float;
+    let (gain, l) = gaindec(
+        gidx as usize,
+        slice_mut(lgpm, LGPORDER as i32),
+        slice_mut(prevlg, 2),
+        level,
+        &mut *nclglim,
+        lctimer,
+    );
+    *lgq = l;
+    gain
+}
+
+/// The C library's `bv32_gainplc`.
+///
+/// # Safety
+///
+/// `lgeqm` must be valid for GPO elements, `lgqm` for 2.
+#[export_name = "bv32_gainplc"]
+pub unsafe extern "C" fn c_gainplc(e: Float, lgeqm: *mut Float, lgqm: *mut Float) {
+    gainplc(e, slice_mut(lgeqm, GPO as i32), slice_mut(lgqm, 2));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::bv32gainquan::gainquan;
+    use super::*;
+
+    #[test]
+    fn decoder_follows_the_encoder() {
+        let (mut lgpm_e, mut prevlg_e) = ([0.0; LGPORDER], [10.0; 2]);
+        let (mut lgpm_d, mut prevlg_d) = ([0.0; LGPORDER], [10.0; 2]);
+        let mut count = 0;
+        let level = 12.0;
+        for k in 0..60 {
+            let lg = 12.0 + 6.0 * ((k * 7 % 11) as Float / 11.0);
+            let (idx, gain_e) = gainquan(lg, &mut lgpm_e, &mut prevlg_e, level);
+            let (gain_d, lgq) = gaindec(idx, &mut lgpm_d, &mut prevlg_d, level, &mut count, 0);
+            assert_eq!(gain_d, gain_e, "frame {k}");
+            assert_eq!(lgq, prevlg_e[0]);
+            assert_eq!((lgpm_d, prevlg_d), (lgpm_e, prevlg_e));
         }
     }
-    i = ((*prevlg.offset(0 as ::core::ffi::c_int as isize) as ::core::ffi::c_double
-        - level as ::core::ffi::c_double
-        - LGLB as ::core::ffi::c_double)
-        * 0.5f64) as ::core::ffi::c_int;
-    if i >= NGB {
-        i = NGB - 1 as ::core::ffi::c_int;
-    } else if i < 0 as ::core::ffi::c_int {
-        i = 0 as ::core::ffi::c_int;
+
+    #[test]
+    fn plc_with_silence_uses_the_minimum() {
+        let (mut lgeqm, mut lgqm) = ([0.0; GPO], [5.0, 6.0]);
+        gainplc(0.0, &mut lgeqm, &mut lgqm);
+        assert_eq!(lgqm, [MINLG, 5.0]);
+        assert_eq!(lgeqm[0], MINLG - bv32_lgmean);
     }
-    n = ((*prevlg.offset(0 as ::core::ffi::c_int as isize) as ::core::ffi::c_double
-        - *prevlg.offset(1 as ::core::ffi::c_int as isize) as ::core::ffi::c_double
-        - GCLB as ::core::ffi::c_double)
-        * 0.5f64) as ::core::ffi::c_int;
-    if n >= NGCB {
-        n = NGCB - 1 as ::core::ffi::c_int;
-    } else if n < 0 as ::core::ffi::c_int {
-        n = 0 as ::core::ffi::c_int;
-    }
-    i = i * NGCB + n;
-    k = LGPORDER - 1 as ::core::ffi::c_int;
-    while k > 0 as ::core::ffi::c_int {
-        *lgpm.offset(k as isize) = *lgpm.offset((k - 1 as ::core::ffi::c_int) as isize);
-        k -= 1;
-    }
-    lgc = *lgq - *prevlg.offset(0 as ::core::ffi::c_int as isize);
-    if lgc > bv32_lgclimit[i as usize]
-        && gidx as ::core::ffi::c_int > 0 as ::core::ffi::c_int
-        && lctimer as ::core::ffi::c_int == 0 as ::core::ffi::c_int
-    {
-        *lgq = *prevlg.offset(0 as ::core::ffi::c_int as isize);
-        *lgpm.offset(0 as ::core::ffi::c_int as isize) = *lgq - elg;
-        *nclglim = (*nclglim as ::core::ffi::c_int + 1 as ::core::ffi::c_int) as int16_t;
-        if *nclglim as ::core::ffi::c_int > NCLGLIM_TRAPPED {
-            *nclglim = NCLGLIM_TRAPPED as int16_t;
-        }
-    } else {
-        *lgpm.offset(0 as ::core::ffi::c_int as isize) = bv32_lgpecb[gidx as usize];
-        *nclglim = 0 as int16_t;
-    }
-    *prevlg.offset(1 as ::core::ffi::c_int as isize) =
-        *prevlg.offset(0 as ::core::ffi::c_int as isize);
-    *prevlg.offset(0 as ::core::ffi::c_int as isize) = *lgq;
-    gainq = pow(2.0f64, 0.5f64 * *lgq) as Float;
-    return gainq;
 }
-#[no_mangle]
-pub unsafe extern "C" fn bv32_gainplc(mut E: Float, mut lgeqm: *mut Float, mut lgqm: *mut Float) {
-    let mut k: ::core::ffi::c_int = 0;
-    let mut pe: Float = 0.;
-    let mut lg: Float = 0.;
-    let mut mrlg: Float = 0.;
-    let mut elg: Float = 0.;
-    let mut lge: Float = 0.;
-    pe = INVSFRSZ * E;
-    if pe as ::core::ffi::c_double - TMinlg > 0.0f64 {
-        lg = (log(pe as ::core::ffi::c_double) / log(2.0f64)) as Float;
-    } else {
-        lg = Minlg as Float;
-    }
-    mrlg = lg - bv32_lgmean;
-    elg = 0.0f64 as Float;
-    k = 0 as ::core::ffi::c_int;
-    while k < GPO {
-        elg += bv32_lgp[k as usize] * *lgeqm.offset(k as isize);
-        k += 1;
-    }
-    lge = mrlg - elg;
-    k = GPO - 1 as ::core::ffi::c_int;
-    while k > 0 as ::core::ffi::c_int {
-        *lgeqm.offset(k as isize) = *lgeqm.offset((k - 1 as ::core::ffi::c_int) as isize);
-        k -= 1;
-    }
-    *lgeqm.offset(0 as ::core::ffi::c_int as isize) = lge;
-    *lgqm.offset(1 as ::core::ffi::c_int as isize) = *lgqm.offset(0 as ::core::ffi::c_int as isize);
-    *lgqm.offset(0 as ::core::ffi::c_int as isize) = lg;
-}
-pub const SFRSZ: ::core::ffi::c_int = 40 as ::core::ffi::c_int;
-pub const LGPORDER: ::core::ffi::c_int = 16 as ::core::ffi::c_int;
-pub const LGPECBSZ: ::core::ffi::c_int = 32 as ::core::ffi::c_int;
-pub const INVSFRSZ: Float = 1.0f64 / SFRSZ as Float;
-pub const Minlg: ::core::ffi::c_double = -2.0f64;
-pub const TMinlg: ::core::ffi::c_double = 0.25f64;
-pub const GPO: ::core::ffi::c_int = 16 as ::core::ffi::c_int;
-pub const LGLB: ::core::ffi::c_int = -(24 as ::core::ffi::c_int);
-pub const GCLB: ::core::ffi::c_int = -(8 as ::core::ffi::c_int);
-pub const NGB: ::core::ffi::c_int = 18 as ::core::ffi::c_int;
-pub const NGCB: ::core::ffi::c_int = 11 as ::core::ffi::c_int;
-pub const MinE: ::core::ffi::c_double = -2.0f64;
-pub const NCLGLIM_TRAPPED: ::core::ffi::c_int = 50 as ::core::ffi::c_int;
