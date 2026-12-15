@@ -1,7 +1,7 @@
 //! Ported from the C library's src/floating/bv16/bv16tables.c: the BV16 tables
 //! (codebooks, predictor coefficients, filters and windows). Exported under
 //! their C names as read-only data: C programs can replace them (interposition,
-//! see test_interpose), and the library reaches them through the GOT.
+//! see tests/abi_interpose.c), and the library reaches them through the GOT.
 
 use crate::floating::common::typedef::Float;
 use core::ffi::c_int;

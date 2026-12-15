@@ -32,6 +32,8 @@ mod bitpack32;
 mod bitstream;
 mod ffi;
 mod math;
+#[cfg(test)]
+mod tests;
 mod floating {
     pub mod bv16 {
         pub mod bv16cnst;

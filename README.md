@@ -14,8 +14,9 @@ This library is that C library ported to Rust. It builds into a
 tables and struct layouts, the same SONAME `libbroadvoice.so.0`), the same
 C headers (generated from the Rust code, equal to the hand-written ones in
 `include/`) and `broadvoice.pc`, and its output is
-byte-identical to the C library's; the C library's test suite (`tests/`)
-runs against it. Rust programs can use it through a safe Rust API.
+byte-identical to the C library's. The C library's tests were ported to
+Rust, with C tests of the C API kept. Rust programs can use it through a
+safe Rust API.
 
 ## How it was made
 
@@ -37,10 +38,13 @@ output:
   rows, columns, comments and literals (c2rust had put one value per line,
   each with an `f64` suffix), and every table's bytes in the library are
   the same as before.
-- The C test suite is kept as it was, with the three internal headers it
-  needs for the tests of internal functions (`tests/internal/`); the
-  manual test programs (`broadvoice_tests`, `bv16_tests`, `bv32_tests`)
-  went with the C build, `bvtool` covers what they did.
+- The C test suite was first kept as it was. Its tests of the library
+  were then ported to Rust (`src/tests/`, one module per C test file, and
+  `tests/codec.rs`), and `bvtool` too (`src/bin/bvtool/`, with the same
+  options, messages and output): what is left in C tests the C API
+  (`tests/abi_test.c`, `tests/abi_interpose.c`). The manual test programs
+  (`broadvoice_tests`, `bv16_tests`, `bv32_tests`) went with the C build;
+  `bvtool` covers what they did.
 
 Every module except the tables was then rewritten by hand into safe Rust,
 one batch at a time with all the checks below passing after each:
@@ -72,7 +76,7 @@ one batch at a time with all the checks below passing after each:
   single precision steps), so the output stays byte-identical.
 - The tables keep the C files' layout, read-only data; the code reads
   them directly, and the library still reaches them through the GOT, so a
-  program can replace them (`test_interpose`).
+  program can replace them (`tests/abi_interpose.c`).
 
 Where C had undefined behaviour, the Rust code is defined:
 
@@ -89,20 +93,22 @@ Where C had undefined behaviour, the Rust code is defined:
 ## Usage
 
 ```sh
-make            # build/release/libbroadvoice.{so,a}, build/include/
-make check      # the C test suite against the release build
-make check-debug  # ...against the debug build (overflow checks on)
+make            # build/release/libbroadvoice.{so,a}, build/include/,
+                # build/release/bvtool
+make test       # the Rust tests
+make test-debug # ...in the debug build (overflow checks on)
+make check      # the C API tests and bvtool's, against the release build
+make check-debug  # ...against the debug build
 make compare    # output must be byte-identical to the C library's
 make abi        # the .so must export exactly the C library's symbols,
                 # and make header-check
 make header-check  # the generated C headers must equal include/
-make test       # the Rust tests
 make install    # as the C library's (DESTDIR, prefix, libdir, ...)
 make fetch-test-data  # the Broadcom reference vectors (into test-data/)
 ```
 
-It needs cargo (Rust 1.82 or later), a C compiler and Criterion.
-`tools/Dockerfile` has them all:
+It needs cargo (Rust 1.82 or later) and a C compiler. `tools/Dockerfile`
+has them:
 
 ```sh
 docker build -t bv-rust -f tools/Dockerfile tools
@@ -180,8 +186,6 @@ files' comment blocks, the `BV_DECLARE` macros, `bounds.h`) is in
 
 So a change to a wrapper's signature, a state field, a constant or an
 annotation fails the build until the hand-written header says the same.
-The declarations of internal functions the C tests use
-(`tests/internal/`) are still hand-written.
 
 ## Rust API
 
@@ -206,22 +210,39 @@ need no `unsafe` from Rust.
 
 ## What is checked
 
-- `make test`: the Rust tests. The unit tests of the internal modules
-  (including the state layouts against the C header), the codecs through
-  the Rust API (round trip quality, stream and frame calls agreeing,
-  `reset`, concealment fading out over a long loss, silence), and the
-  Broadcom reference vectors through the Rust API (`tests/vectors.rs`,
-  which skips them with a note when `TEST_DATA_DIR` has none).
-- `make check`: the C library's test suite (`tests/`):
-  `test_broadvoice` (99 Criterion tests: API, behaviour, robustness, the
-  internal functions, the Broadcom reference vectors), `test_interpose`
-  (a C program replacing the exported tables) and `bvtool_tests.sh` (386
-  checks through `bvtool`). The tests link the shared library, `bvtool`
-  the static one.
+- `make test` (and `make test-debug`): the Rust tests.
+  - The unit tests of the internal modules (including the state layouts
+    against the C header), and the C library's Criterion tests of them,
+    ported (`src/tests/`): the bit packer, the filters, the LSP
+    quantizers, and the guards against ill-conditioned input, corrupted
+    state and hostile bitstreams.
+  - The codecs through the Rust API (`tests/codec.rs`): round trip
+    quality and level, stream and frame calls agreeing, `reset`,
+    concealment fading out over a long loss, silence; and the C tests'
+    robustness tests: signals at the codecs' limits, pitch outside their
+    range, random bitstreams.
+  - The Broadcom reference vectors through the Rust API
+    (`tests/vectors.rs`, which skips them with a note when
+    `TEST_DATA_DIR` has none).
+  - `bvtool`'s G.192 reader and writer and option parsing.
+- `make check` (and `make check-debug`): C programs, against the library.
+  - `tests/abi_test.c`, linked with the shared library and with the static
+    one: through the installed headers, every public function of both
+    codecs; the three ways of getting a state (`init` on the caller's
+    storage, `init(NULL)`, `new`) coding alike, a frame per call or many;
+    allocation failure giving `NULL`; the Broadcom reference vectors coded
+    bit-exactly through the C entry points.
+  - `tests/abi_interpose.c`: a C program replacing the exported tables.
+  - `tests/bvtool_tests.sh` (330 checks through `bvtool`): frames per
+    call, packed and G.192 streams, frame loss on encode and on decode
+    agreeing, `bvtool compare`.
 - `make compare`: `tools/reference.sha256` holds the SHA-256 of every
   output of `tools/compare.sh` (482 cases: signals, bitstreams and decoded
   audio for each codec setting, with and without frame loss, and the
-  reference vectors), recorded with the C library on amd64 and arm64.
+  reference vectors), recorded with the C library's `bvtool` on amd64 and
+  arm64, against the Rust `bvtool`. Its `--state` cases repeat the default
+  one: the Rust API has one kind of state (`make check` compares the C
+  API's three).
 - `make abi`: `exports.txt` lists the 122 symbols the C library's
   `libbroadvoice.so` exports (72 functions, 50 read-only tables); the Rust
   library must export exactly these, of the same kind, with the SONAME

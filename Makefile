@@ -2,15 +2,17 @@
 # broadvoice - a library for the BroadVoice 16 and 32 codecs
 #
 # The library is a Rust crate (see README.md): this Makefile builds it with
-# cargo into a libbroadvoice with the C library's C ABI and headers, runs
-# the C test suite (tests/) and the Rust tests against it, and installs it.
+# cargo into a libbroadvoice with the C library's C ABI and headers, and
+# bvtool; runs the tests, and installs it.
 #
-#   make            build the release libraries and headers (build/)
-#   make test       run the Rust tests (unit tests, the Rust API, and the
-#                   reference vectors through it)
-#   make check      run the C test suite against the release build
-#   make check-debug  ...against the debug build (overflow checks and debug
+#   make            build the release libraries, headers and bvtool (build/)
+#   make test       run the Rust tests (the library's internals, the Rust
+#                   API, the reference vectors through it, bvtool)
+#   make test-debug ...in the debug build (overflow checks and debug
 #                   assertions on)
+#   make check      run the C API tests (tests/abi_*.c, against the shared
+#                   and the static library) and bvtool's (bvtool_tests.sh)
+#   make check-debug  ...against the debug build
 #   make compare    require output byte-identical to the C library's
 #                   (tools/reference.sha256)
 #   make abi        require the shared library to export exactly the C
@@ -22,8 +24,8 @@
 #                   the C library's "make install" does (DESTDIR, prefix)
 #   make fetch-test-data  download the Broadcom reference vectors
 #
-# Needs cargo (Rust 1.82 or later), a C compiler and Criterion; the image
-# in tools/Dockerfile has them all.
+# Needs cargo (Rust 1.82 or later) and a C compiler; the image in
+# tools/Dockerfile has them.
 #
 
 CARGO ?= cargo
@@ -37,13 +39,8 @@ RUST_SOURCES := Cargo.toml Cargo.lock capi/Cargo.toml capi/build.rs $(shell find
 # the crate is no_std, so only libm and libc, as for the C library
 RUST_STATIC_LIBS = -lm -lc
 
-# The C tests see the headers as installed (the generated ones, in
-# build/include/) and the declarations of the library's internal functions
-# (tests/internal/), for their tests.
-TEST_CFLAGS = -O2 -g -std=gnu99 -I$(OUT)/include \
-              -I$(TESTDIR)/internal -I$(TESTDIR) \
-              -fno-finite-math-only $(shell pkg-config --cflags criterion)
-CRITERION_LIBS = $(shell pkg-config --libs criterion)
+# The C tests see the headers as installed (build/include/)
+TEST_CFLAGS = -O2 -g -std=gnu99 -Wall -Wextra -Werror -I$(OUT)/include
 TEST_DATA_DIR ?= $(abspath test-data/broadcom/floating)
 HEADERS = broadvoice.h broadvoice/broadvoice.h broadvoice/private/broadvoice.h \
           broadvoice/bounds.h broadvoice/version.h
@@ -75,15 +72,10 @@ WHEN := $(if $(SOURCE_DATE_EPOCH),@$(SOURCE_DATE_EPOCH),now)
 BUILD_DATE := $(shell date -u -d "$(WHEN)" +%Y%m%d)
 BUILD_TIME := $(shell date -u -d "$(WHEN)" +%H%M%S)
 
-TEST_SOURCES = $(TESTDIR)/test_broadvoice.c $(TESTDIR)/test_bitstream.c \
-               $(TESTDIR)/test_faults.c $(TESTDIR)/test_filters.c \
-               $(TESTDIR)/test_lspquan.c $(TESTDIR)/g192_bit_stream.c
-BVTOOL_SOURCES = $(TESTDIR)/bvtool.c $(TESTDIR)/g192_bit_stream.c
-
 # Cargo profile of a build variant (release or debug)
 profile = $(if $(filter debug,$(1)),dev,release)
 
-all: lib headers
+all: lib headers $(OUT)/release/bvtool
 
 # --------------------------------------------------------------------------
 # Libraries: build/VARIANT/libbroadvoice.{a,so,so.0}
@@ -94,15 +86,16 @@ lib-debug: $(OUT)/debug/libbroadvoice.so
 
 # cargo writes the C library (capi/) as target/{release,debug}/
 # libbroadvoice_capi.{so,a}; it is copied next to the tests as
-# libbroadvoice, with the SONAME link
+# libbroadvoice, with the SONAME link; and bvtool
 $(OUT)/%/libbroadvoice.so: $(RUST_SOURCES)
 	$(CARGO) build --locked --profile $(call profile,$*)
 	@mkdir -p $(@D)
 	cp target/$*/libbroadvoice_capi.so $(@D)/libbroadvoice.so
 	cp target/$*/libbroadvoice_capi.a $(@D)/libbroadvoice.a
 	ln -sf libbroadvoice.so $(@D)/libbroadvoice.so.0
+	cp target/$*/bvtool $(@D)/bvtool
 
-$(OUT)/%/libbroadvoice.a: $(OUT)/%/libbroadvoice.so ;
+$(OUT)/%/libbroadvoice.a $(OUT)/%/bvtool: $(OUT)/%/libbroadvoice.so ;
 
 # --------------------------------------------------------------------------
 # Headers: generated from the Rust code (src/cheader/) by gen_headers
@@ -161,31 +154,35 @@ install: $(OUT)/release/libbroadvoice.so $(GENERATED_HEADERS)
 	done
 
 # --------------------------------------------------------------------------
-# The C test suite, unchanged, linked against a Rust build
+# Tests: the Rust tests, the C API tests, and bvtool's
 # --------------------------------------------------------------------------
 
-# Against the shared library, as C programs use it
-$(OUT)/%/test_broadvoice: $(OUT)/%/libbroadvoice.so $(TEST_SOURCES) $(GENERATED_HEADERS)
-	$(CC) $(TEST_CFLAGS) -DTEST_DATA_DIR='"$(TEST_DATA_DIR)"' $(TEST_SOURCES) \
-		-L$(@D) -lbroadvoice -Wl,-rpath,$(abspath $(@D)) $(CRITERION_LIBS) -lm -o $@
+# The C API, against the shared library (as C programs use it) and the
+# static one
+$(OUT)/%/abi_test: $(OUT)/%/libbroadvoice.so $(TESTDIR)/abi_test.c $(GENERATED_HEADERS)
+	$(CC) $(TEST_CFLAGS) $(TESTDIR)/abi_test.c -L$(@D) -lbroadvoice \
+		-Wl,-rpath,$(abspath $(@D)) -lm -o $@
 
-$(OUT)/%/test_interpose: $(OUT)/%/libbroadvoice.so $(TESTDIR)/test_interpose.c $(GENERATED_HEADERS)
-	$(CC) $(TEST_CFLAGS) $(TESTDIR)/test_interpose.c -L$(@D) -lbroadvoice \
-		-Wl,-rpath,$(abspath $(@D)) $(CRITERION_LIBS) -ldl -lm -o $@
+$(OUT)/%/abi_test_static: $(OUT)/%/libbroadvoice.a $(TESTDIR)/abi_test.c $(GENERATED_HEADERS)
+	$(CC) $(TEST_CFLAGS) $(TESTDIR)/abi_test.c $(@D)/libbroadvoice.a $(RUST_STATIC_LIBS) -o $@
 
-# Against the static library
-$(OUT)/%/bvtool: $(OUT)/%/libbroadvoice.a $(BVTOOL_SOURCES) $(GENERATED_HEADERS)
-	$(CC) $(TEST_CFLAGS) $(BVTOOL_SOURCES) $(@D)/libbroadvoice.a $(RUST_STATIC_LIBS) -o $@
+# Replacing the shared library's tables
+$(OUT)/%/abi_interpose: $(OUT)/%/libbroadvoice.so $(TESTDIR)/abi_interpose.c $(GENERATED_HEADERS)
+	$(CC) $(TEST_CFLAGS) $(TESTDIR)/abi_interpose.c -L$(@D) -lbroadvoice \
+		-Wl,-rpath,$(abspath $(@D)) -ldl -o $@
 
-check-%: $(OUT)/%/test_broadvoice $(OUT)/%/test_interpose $(OUT)/%/bvtool
-	$(OUT)/$*/test_broadvoice
-	$(OUT)/$*/test_interpose
+check-%: $(OUT)/%/abi_test $(OUT)/%/abi_test_static $(OUT)/%/abi_interpose $(OUT)/%/bvtool
+	TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/abi_test
+	TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/abi_test_static
+	$(OUT)/$*/abi_interpose
 	BVTOOL=$(OUT)/$*/bvtool TEST_DATA_DIR=$(TEST_DATA_DIR) sh $(TESTDIR)/bvtool_tests.sh
 
 check: check-release
 
-test:
-	TEST_DATA_DIR=$(TEST_DATA_DIR) $(CARGO) test --release
+test-%:
+	TEST_DATA_DIR=$(TEST_DATA_DIR) $(CARGO) test --locked --profile $(call profile,$*)
+
+test: test-release
 
 # --------------------------------------------------------------------------
 # Equivalence with the C library, and the ABI
