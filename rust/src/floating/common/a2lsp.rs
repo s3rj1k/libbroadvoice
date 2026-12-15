@@ -3,8 +3,8 @@
 use super::bvcommon::{LPCO, NGRD};
 use super::cmtables::grid;
 use super::typedef::Float;
-use crate::ffi::{slice, slice_mut};
-use core::ffi::{c_char, c_int};
+use crate::ffi::{printf, slice, slice_mut};
+use core::ffi::c_int;
 
 /// The C library's value of pi (not f64::consts::PI: the results depend on it)
 #[allow(clippy::approx_constant)]
@@ -12,10 +12,6 @@ const PI: f64 = 3.14159265358979;
 const NAB: usize = (LPCO >> 1) + 1;
 /// Number of bisections
 const NBIS: usize = 4;
-
-extern "C" {
-    fn printf(format: *const c_char, ...) -> c_int;
-}
 
 /// The line spectral pairs `lsp` (LPCO, ascending, each in 0..1 as a
 /// fraction of pi) of the predictor coefficients `pc` (LPCO + 1, pc[0] = 1,

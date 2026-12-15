@@ -71,3 +71,9 @@ pub const NINT: usize = 20;
 pub const ATHLD1: Float = 0.55;
 pub const ATHLD2: Float = 0.80;
 pub const SCLTPF: Float = 0.3;
+
+/// LSP predictor order
+pub const LSPPORDER: usize = 8;
+/// LSP codebook sizes, first and second stage
+pub const LSPECBSZ1: usize = 128;
+pub const LSPECBSZ2: usize = 64;

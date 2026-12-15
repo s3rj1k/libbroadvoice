@@ -1,188 +1,193 @@
-extern "C" {
-    fn stblz_lsp(lsp: *mut Float, order: ::core::ffi::c_int);
-    fn stblchck(x: *mut Float, vdim: ::core::ffi::c_int) -> ::core::ffi::c_int;
-    static bv16_lspecb1: [Float; 1024];
-    static bv16_lspecb2: [Float; 512];
-    static bv16_lspmean: [Float; 8];
-    static bv16_lspp: [Float; 64];
-}
-pub type __int16_t = i16;
-pub type int16_t = __int16_t;
-pub type Float = ::core::ffi::c_double;
-pub const LSPPORDER: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const LSPECBSZ1: ::core::ffi::c_int = 128 as ::core::ffi::c_int;
-pub const LSPECBSZ2: ::core::ffi::c_int = 64 as ::core::ffi::c_int;
-pub const LPCO: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const STBLDIM: ::core::ffi::c_int = 3 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn lspdec(
-    mut lspq: *mut Float,
-    mut lspidx: *mut int16_t,
-    mut lsppm: *mut Float,
-    mut lspq_last: *mut Float,
-) {
-    let mut elsp: [Float; 8] = [0.; 8];
-    let mut lspe: [Float; 8] = [0.; 8];
-    let mut lspeq1: [Float; 8] = [0.; 8];
-    let mut lspeq2: [Float; 8] = [0.; 8];
-    let mut a0: Float = 0.;
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp2: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp3: *const Float = ::core::ptr::null::<Float>();
-    let mut i: ::core::ffi::c_int = 0;
-    let mut k: ::core::ffi::c_int = 0;
-    let mut sign: ::core::ffi::c_int = 0;
-    let mut stbl: ::core::ffi::c_int = 0;
-    fp3 = &raw const bv16_lspp as *const Float;
-    fp2 = lsppm;
-    i = 0 as ::core::ffi::c_int;
-    while i < LPCO {
-        a0 = 0.0f64;
-        k = 0 as ::core::ffi::c_int;
-        while k < LSPPORDER {
-            let fresh0 = fp3;
-            fp3 = fp3.offset(1);
-            let fresh1 = fp2;
-            fp2 = fp2.offset(1);
-            a0 += *fresh0 * *fresh1;
-            k += 1;
-        }
-        elsp[i as usize] = a0;
-        i += 1;
-    }
+//! Ported from src/floating/bv16/bv16lspdec.c: LSP decoding, and the LSP
+//! predictor update of packet loss concealment.
+
+use super::bv16cnst::{LSPECBSZ1, LSPECBSZ2, LSPPORDER};
+use super::bv16lspquan::{ma_predict, ma_update};
+use super::bv16tables::{bv16_lspecb1, bv16_lspecb2, bv16_lspmean};
+use crate::ffi::{slice, slice_mut};
+use crate::floating::common::bvcommon::{LPCO, STBLDIM};
+use crate::floating::common::stblchck::stblchck;
+use crate::floating::common::stblzlsp::stblz_lsp;
+use crate::floating::common::typedef::Float;
+use core::ffi::c_int;
+
+/// Decode the LSP vector `lspq` (LPCO) of the codebook indices `lspidx` (2)
+/// with the MA predictor memory `lsppm` (LPCO * LSPPORDER), which is
+/// updated. If the first LSPs are out of order (a bit error), the last
+/// frame's LSPs `lspq_last` are used instead.
+///
+/// A second stage index for a negated codevector is turned into the
+/// codevector's index in `lspidx[1]`, as in C.
+pub fn lspdec(lspq: &mut [Float], lspidx: &mut [i16], lsppm: &mut [Float], lspq_last: &[Float]) {
+    let elsp = ma_predict(lsppm);
+    // The two VQ stages; the second one is signed
+    let mut lspeq1 = [0.0; LPCO];
     vqdec(
-        &raw mut lspeq1 as *mut Float,
-        *lspidx.offset(0 as ::core::ffi::c_int as isize),
-        &raw const bv16_lspecb1 as *const Float,
+        &mut lspeq1,
+        lspidx[0],
+        &bv16_lspecb1[..LPCO * LSPECBSZ1],
         LPCO,
-        LSPECBSZ1,
     );
-    if *lspidx.offset(1 as ::core::ffi::c_int as isize) as ::core::ffi::c_int >= LSPECBSZ2 {
-        sign = -(1 as ::core::ffi::c_int);
-        *lspidx.offset(1 as ::core::ffi::c_int as isize) = (2 as ::core::ffi::c_int * LSPECBSZ2
-            - 1 as ::core::ffi::c_int
-            - *lspidx.offset(1 as ::core::ffi::c_int as isize) as ::core::ffi::c_int)
-            as int16_t;
+    let sign: c_int = if lspidx[1] >= LSPECBSZ2 as i16 {
+        lspidx[1] = (2 * LSPECBSZ2 as i16 - 1) - lspidx[1];
+        -1
     } else {
-        sign = 1 as ::core::ffi::c_int;
-    }
+        1
+    };
+    let mut lspeq2 = [0.0; LPCO];
     vqdec(
-        &raw mut lspeq2 as *mut Float,
-        *lspidx.offset(1 as ::core::ffi::c_int as isize),
-        &raw const bv16_lspecb2 as *const Float,
+        &mut lspeq2,
+        lspidx[1],
+        &bv16_lspecb2[..LPCO * LSPECBSZ2],
         LPCO,
-        LSPECBSZ2,
     );
-    i = 0 as ::core::ffi::c_int;
-    while i < LPCO {
-        lspe[i as usize] = lspeq1[i as usize] + sign as Float * lspeq2[i as usize];
-        i += 1;
+    let mut lspe = [0.0; LPCO];
+    for i in 0..LPCO {
+        lspe[i] = lspeq1[i] + Float::from(sign) * lspeq2[i];
     }
-    i = 0 as ::core::ffi::c_int;
-    while i < STBLDIM {
-        *lspq.offset(i as isize) = lspe[i as usize] + elsp[i as usize] + bv16_lspmean[i as usize];
-        i += 1;
+    // Detect bit errors from the ordering of the first LSPs
+    for i in 0..STBLDIM {
+        lspq[i] = lspe[i] + elsp[i] + bv16_lspmean[i];
     }
-    stbl = stblchck(lspq, STBLDIM);
-    if stbl == 0 {
-        i = 0 as ::core::ffi::c_int;
-        while i < LPCO {
-            *lspq.offset(i as isize) = *lspq_last.offset(i as isize);
-            lspe[i as usize] =
-                *lspq.offset(i as isize) - elsp[i as usize] - bv16_lspmean[i as usize];
-            i += 1;
+    if !stblchck(&lspq[..STBLDIM]) {
+        // Use the last frame's LSPs
+        for i in 0..LPCO {
+            lspq[i] = lspq_last[i];
+            lspe[i] = lspq[i] - elsp[i] - bv16_lspmean[i];
         }
     } else {
-        i = STBLDIM;
-        while i < LPCO {
-            *lspq.offset(i as isize) =
-                lspe[i as usize] + elsp[i as usize] + bv16_lspmean[i as usize];
-            i += 1;
+        for i in STBLDIM..LPCO {
+            lspq[i] = lspe[i] + elsp[i] + bv16_lspmean[i];
         }
     }
-    i = LPCO * LSPPORDER - 1 as ::core::ffi::c_int;
-    fp1 = lsppm.offset(i as isize) as *mut Float;
-    fp2 = lsppm.offset((i - 1 as ::core::ffi::c_int) as isize) as *mut Float;
-    i = LPCO - 1 as ::core::ffi::c_int;
-    while i >= 0 as ::core::ffi::c_int {
-        k = LSPPORDER;
-        while k > 1 as ::core::ffi::c_int {
-            let fresh2 = fp2;
-            fp2 = fp2.offset(-1);
-            let fresh3 = fp1;
-            fp1 = fp1.offset(-1);
-            *fresh3 = *fresh2;
-            k -= 1;
-        }
-        let fresh4 = fp1;
-        fp1 = fp1.offset(-1);
-        *fresh4 = lspe[i as usize];
-        fp2 = fp2.offset(-1);
-        i -= 1;
-    }
-    stblz_lsp(lspq, LPCO);
+    ma_update(lsppm, &lspe);
+    // Order the LSPs to guarantee a stable LPC filter
+    stblz_lsp(&mut lspq[..LPCO]);
 }
-#[no_mangle]
-pub unsafe extern "C" fn vqdec(
-    mut xq: *mut Float,
-    mut idx: int16_t,
-    mut cb: *const Float,
-    mut vdim: ::core::ffi::c_int,
-    mut cbsz: ::core::ffi::c_int,
+
+/// Codevector `idx` of `cb` (codevectors of `vdim`) into `xq`
+pub fn vqdec(xq: &mut [Float], idx: i16, cb: &[Float], vdim: usize) {
+    let j = idx as usize * vdim;
+    xq[..vdim].copy_from_slice(&cb[j..j + vdim]);
+}
+
+/// Update the MA predictor memory `lsppm` for a lost frame, whose LSPs are
+/// `lspq`
+pub fn lspplc(lspq: &[Float], lsppm: &mut [Float]) {
+    let elsp = ma_predict(lsppm);
+    let mut lspe = [0.0; LPCO];
+    for i in 0..LPCO {
+        lspe[i] = lspq[i] - bv16_lspmean[i] - elsp[i];
+    }
+    ma_update(lsppm, &lspe);
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `lspdec`.
+///
+/// # Safety
+///
+/// `lspq` and `lspq_last` must be valid for LPCO elements, `lspidx` for 2
+/// and `lsppm` for LPCO * LSPPORDER.
+#[export_name = "lspdec"]
+pub unsafe extern "C" fn c_lspdec(
+    lspq: *mut Float,
+    lspidx: *mut i16,
+    lsppm: *mut Float,
+    lspq_last: *mut Float,
 ) {
-    let mut j: ::core::ffi::c_int = 0;
-    let mut k: ::core::ffi::c_int = 0;
-    j = idx as ::core::ffi::c_int * vdim;
-    k = 0 as ::core::ffi::c_int;
-    while k < vdim {
-        *xq.offset(k as isize) = *cb.offset((j + k) as isize);
-        k += 1;
-    }
+    let n = LPCO as c_int;
+    lspdec(
+        slice_mut(lspq, n),
+        slice_mut(lspidx, 2),
+        slice_mut(lsppm, n * LSPPORDER as c_int),
+        slice(lspq_last, n),
+    );
 }
-#[no_mangle]
-pub unsafe extern "C" fn lspplc(mut lspq: *mut Float, mut lsppm: *mut Float) {
-    let mut elsp: [Float; 8] = [0.; 8];
-    let mut a0: Float = 0.;
-    let mut fp1: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut fp2: *const Float = ::core::ptr::null::<Float>();
-    let mut fp3: *const Float = ::core::ptr::null::<Float>();
-    let mut i: ::core::ffi::c_int = 0;
-    let mut k: ::core::ffi::c_int = 0;
-    fp3 = &raw const bv16_lspp as *const Float;
-    fp2 = lsppm;
-    i = 0 as ::core::ffi::c_int;
-    while i < LPCO {
-        a0 = 0.0f64;
-        k = 0 as ::core::ffi::c_int;
-        while k < LSPPORDER {
-            let fresh5 = fp3;
-            fp3 = fp3.offset(1);
-            let fresh6 = fp2;
-            fp2 = fp2.offset(1);
-            a0 += *fresh5 * *fresh6;
-            k += 1;
+
+/// The C library's `vqdec`.
+///
+/// # Safety
+///
+/// `xq` must be valid for `vdim` elements and `cb` for `(idx + 1) * vdim`
+/// (`cbsz` is not used, as in C).
+#[export_name = "vqdec"]
+pub unsafe extern "C" fn c_vqdec(
+    xq: *mut Float,
+    idx: i16,
+    cb: *const Float,
+    vdim: c_int,
+    _cbsz: c_int,
+) {
+    vqdec(
+        slice_mut(xq, vdim),
+        idx,
+        slice(cb, (c_int::from(idx) + 1) * vdim),
+        vdim as usize,
+    );
+}
+
+/// The C library's `lspplc`.
+///
+/// # Safety
+///
+/// `lspq` must be valid for LPCO elements, `lsppm` for LPCO * LSPPORDER.
+#[export_name = "lspplc"]
+pub unsafe extern "C" fn c_lspplc(lspq: *mut Float, lsppm: *mut Float) {
+    let n = LPCO as c_int;
+    lspplc(slice(lspq, n), slice_mut(lsppm, n * LSPPORDER as c_int));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::bv16lspquan::lspquan;
+    use super::*;
+
+    #[test]
+    fn decoder_follows_the_encoder() {
+        let mut pm_e = [0.0; LPCO * LSPPORDER];
+        let mut pm_d = [0.0; LPCO * LSPPORDER];
+        let last = [0.5; LPCO];
+        for f in 0..40 {
+            // Ordered LSPs that move from frame to frame
+            let lsp: Vec<Float> = (0..LPCO)
+                .map(|i| {
+                    (i as Float + 1.0 + 0.3 * ((f * 5 + i * 3) % 7) as Float / 7.0)
+                        / (LPCO as Float + 2.0)
+                })
+                .collect();
+            let (mut lspq_e, mut lspq_d) = ([0.0; LPCO], [0.0; LPCO]);
+            let mut idx = [0i16; 2];
+            lspquan(&mut lspq_e, &mut idx, &lsp, &mut pm_e);
+            let mut idx_d = idx;
+            lspdec(&mut lspq_d, &mut idx_d, &mut pm_d, &last);
+            // The encoder sums the LSPs as mean + elsp + stage 1 + stage 2, the
+            // decoder as stage 1 + stage 2 + elsp + mean (as in C)
+            for i in 0..LPCO {
+                assert!(
+                    (lspq_d[i] - lspq_e[i]).abs() < 1e-12,
+                    "frame {f}: {lspq_d:?} vs {lspq_e:?}"
+                );
+            }
+            assert_eq!(pm_d, pm_e, "frame {f}");
+            // Close to the input
+            for i in 0..LPCO {
+                assert!(
+                    (lspq_e[i] - lsp[i]).abs() < 0.05,
+                    "frame {f}: {lspq_e:?} vs {lsp:?}"
+                );
+            }
         }
-        elsp[i as usize] = a0;
-        i += 1;
     }
-    i = LPCO * LSPPORDER - 1 as ::core::ffi::c_int;
-    fp1 = lsppm.offset(i as isize) as *mut Float;
-    fp2 = lsppm.offset((i - 1 as ::core::ffi::c_int) as isize) as *mut Float;
-    i = LPCO - 1 as ::core::ffi::c_int;
-    while i >= 0 as ::core::ffi::c_int {
-        k = LSPPORDER;
-        while k > 1 as ::core::ffi::c_int {
-            let fresh7 = fp2;
-            fp2 = fp2.offset(-1);
-            let fresh8 = fp1;
-            fp1 = fp1.offset(-1);
-            *fresh8 = *fresh7;
-            k -= 1;
+
+    #[test]
+    fn plc_feeds_the_lsps_back_into_the_predictor() {
+        let mut pm = [0.0; LPCO * LSPPORDER];
+        let lspq: Vec<Float> = (0..LPCO).map(|i| (i + 1) as Float / 10.0).collect();
+        lspplc(&lspq, &mut pm);
+        for i in 0..LPCO {
+            assert_eq!(pm[i * LSPPORDER], lspq[i] - bv16_lspmean[i]);
         }
-        let fresh9 = fp1;
-        fp1 = fp1.offset(-1);
-        *fresh9 = *lspq.offset(i as isize) - bv16_lspmean[i as usize] - elsp[i as usize];
-        fp2 = fp2.offset(-1);
-        i -= 1;
     }
 }

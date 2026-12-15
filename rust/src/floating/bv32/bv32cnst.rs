@@ -61,3 +61,13 @@ pub const NGB: usize = 18;
 pub const NGCB: usize = 11;
 /// Saturation of the count of frames held by the log-gain change limit
 pub const NCLGLIM_TRAPPED: i16 = 50;
+
+/// LSP predictor order
+pub const LSPPORDER: usize = 8;
+/// LSP codebook size, first stage
+pub const LSPECBSZ1: usize = 128;
+/// Second stage: dimension and size of the first split, then of the second
+pub const SVD1: usize = 3;
+pub const LSPECBSZ21: usize = 32;
+pub const SVD2: usize = 5;
+pub const LSPECBSZ22: usize = 32;

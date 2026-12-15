@@ -25,8 +25,9 @@ Rewritten so far: `bitstream`; all of `floating/common` except the
 tables (`a2lsp`, `allpole`, `allzero`, `autocor`, `levdur`, `lsp2a`,
 `stblchck`, `stblzlsp`, `utility`, and the constants of `bvcommon.h` and
 `typedef.h`); for BV16 and BV32 `ptdec`, `levelest`, `excdec`,
-`fine_pitch`, `ptquan`, `gainquan`, `gaindec` and the constants of
-`bv16cnst.h`/`bv32cnst.h`; and the BV16 `postfilter`. Each has a safe function on slices (`apfilter`, `levinson`,
+`fine_pitch`, `ptquan`, `gainquan`, `gaindec`, `lspquan`, `lspdec` and
+the constants of `bv16cnst.h`/`bv32cnst.h`; and the BV16 `postfilter`.
+Each has a safe function on slices (`apfilter`, `levinson`,
 `BitstreamState::put`, ...) with Rust unit tests, and a small
 `unsafe extern "C"` wrapper exported under the C name, which turns the C
 pointers and lengths into slices (`src/ffi.rs`) and calls it. The rest is

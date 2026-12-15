@@ -1,7 +1,12 @@
 //! Helpers for the C ABI wrappers (the `extern "C"` functions exported under
 //! the C library's names): C pointers and lengths to slices.
 
-use core::ffi::c_int;
+use core::ffi::{c_char, c_int};
+
+extern "C" {
+    /// libc's printf: the library's warnings go to stdout as in C
+    pub(crate) fn printf(format: *const c_char, ...) -> c_int;
+}
 
 /// The `len` elements at `p` as a slice; empty if `len <= 0` or `p` is null
 /// (a slice may not be made from a null pointer, even an empty one).
