@@ -15,7 +15,8 @@
 #   make check-safe run them against the safe build (runtime bounds checks)
 #   make tools      build the C3 tools: bvtool and the manual CLIs
 #   make compare    require byte-identical output from the C and C3 libraries
-#   make abi        require the shared library to export exactly exports.txt
+#   make abi        require the shared library to export exactly exports.txt,
+#                   and the public C header to match the C3 library
 #   make layout     regenerate src/*/layout.c3 from the C headers
 #
 
@@ -167,9 +168,29 @@ compare: $(OUT)/c/bvtool $(OUT)/release/bvtool $(OUT)/release/c3/bvtool
 	sh tools/compare.sh $(OUT)/c/bvtool $(OUT)/release/bvtool $(TEST_DATA_DIR)
 	sh tools/compare.sh $(OUT)/c/bvtool $(OUT)/release/c3/bvtool $(TEST_DATA_DIR)
 
+# The public C header against the header c3c generates for the library:
+# tools/header_check.c includes both, so a public function whose types
+# differ from the C3 export does not compile.
+PUBLIC_HEADER = $(SRCDIR)/src/broadvoice/broadvoice.h
+
+$(OUT)/hcheck/generated.h: $(SOURCES) | check-c3c
+	@mkdir -p $(@D)
+	$(C3C) static-lib --use-stdlib=no --fp-math=strict --header-output $(@D) \
+		--output-dir $(@D) $(SOURCES) -o broadvoice
+	mv $(@D)/broadvoice.h $@
+
+header-check: $(OUT)/hcheck/generated.h tools/header_check.c $(PUBLIC_HEADER)
+	@sed 's/\bconst //g' $(PUBLIC_HEADER) > $(OUT)/hcheck/public.h
+	$(CC) -std=c11 -Wall -Werror -fsyntax-only -I$(OUT)/hcheck -I$(SRCDIR)/src tools/header_check.c
+	@grep -oE '\b(bv16|bv32)_[a-z_]+\(' $(PUBLIC_HEADER) | tr -d '(' | sort -u > $(OUT)/hcheck/public.names
+	@missing=$$(grep -v '^#' exports.txt | sort | comm -23 $(OUT)/hcheck/public.names -); if [ -n "$$missing" ]; then \
+		echo "header-check: declared in the public header, not in exports.txt: $$missing"; exit 1; \
+	fi
+	@echo "header-check: the public header matches the C3 library ($$(wc -l < $(OUT)/hcheck/public.names) functions)"
+
 # Exactly the names in exports.txt are exported, and the C library exports
-# all of them too.
-abi: $(OUT)/release/libbroadvoice.so
+# all of them too; the public header matches.
+abi: $(OUT)/release/libbroadvoice.so header-check
 	@grep -v '^#' exports.txt | sort > $(OUT)/abi.expected
 	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '{print $$3}' | grep -v '^_' | sort > $(OUT)/abi.c3
 	@if ! cmp -s $(OUT)/abi.expected $(OUT)/abi.c3; then \
@@ -189,5 +210,5 @@ clean:
 
 # check-release and check-safe come from the check-% pattern rule, which make
 # does not apply to .PHONY targets.
-.PHONY: all lib lib-safe tools check compare abi layout clean check-c3c
+.PHONY: all lib lib-safe tools check compare abi header-check layout clean check-c3c
 .SECONDARY:

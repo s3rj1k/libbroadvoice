@@ -26,7 +26,8 @@ make -C c3 check        # C and C3 test suites against the C3 release build
 make -C c3 check-safe   # ...against the safe build (bounds checks on)
 make -C c3 tools        # build/release/c3/: bvtool and the manual CLIs
 make -C c3 compare      # C and C3 libraries must give identical output
-make -C c3 abi          # the .so must export exactly exports.txt
+make -C c3 abi          # the .so must export exactly exports.txt, and the
+                        # public C header must match the C3 library
 ```
 
 `BUILDDIR=/path` points at an out-of-tree configured build (default: `..`).
@@ -45,6 +46,13 @@ constants and structs of the C headers; `bvcommon_h.c3` also declares the
 libc/libm functions used, which are called directly so results stay
 bit-exact. Each codec's `common.c3` aliases the shared names so they can be
 used unqualified.
+
+The public header `src/broadvoice/broadvoice.h` stays hand-written: it keeps
+the state structs opaque and declares only the public API, while the header
+c3c generates lists every export with its struct contents. `make abi`
+compiles `tools/header_check.c`, which includes both, so the compiler
+rejects any public function whose types differ from the C3 export. `const`
+is stripped from the public header first, since C3 has no const pointees.
 
 ## Tests
 
