@@ -16,7 +16,7 @@ Supported: 64-bit Linux (amd64, arm64). c3c has no 32-bit ARM target.
   arm64 release: `tools/build-c3c.sh` builds it from source on Debian
   bookworm or trixie with Debian's LLVM 19 (the package build uses it on
   both architectures). Put `c3c` on `PATH`, or pass `C3C=/path/to/c3c`.
-- A C compiler, and Criterion (`libcriterion-dev`) for the C tests.
+- A C compiler (c3c links with it, and for the C ABI test).
 - The Broadcom reference vectors for the conformance tests:
   `make -C c3 fetch-test-data`. Without them those tests are skipped.
 
@@ -74,7 +74,7 @@ The library is written as C3, and a thin C layer on top keeps the C ABI:
   internal functions the C library also exported (`gaindec`, `bv32_lspquan`,
   the common filters, the bitstream functions, ...), kept for ABI
   compatibility. `bv16_pp9cb` and `bv32_pp9cb` stay exported mutable
-  globals; `tests/test_interpose.c` replaces them.
+  globals, as in the C library.
 - `exports.txt` lists these C names, those of the C library. The shared
   library is linked with a version script made from it, so it exports
   nothing else; `make abi` checks that.
@@ -97,14 +97,21 @@ generated from the C headers when the C library existed.
 
 ## Tests
 
-`make check` runs two test suites:
+`make check` runs:
 
-- The C tests in `tests/`, which use the library through its public header
-  and C ABI: `test_broadvoice.c` (API, behaviour, robustness, G.192, the
-  reference vectors), `test_interpose.c` (replacing the exported tables of
-  the shared library) and `bvtool_tests.sh` with the C `bvtool`.
-- The C3 tests in `test/`, built with the library sources, and
-  `tests/bvtool_tests.sh` again with the C3 `bvtool`.
+- `tests/test_capi.c`, the only C test: the proof that the C ABI works. It
+  is built from the public headers and linked against the shared library,
+  as C users are, and calls all 22 public functions. For BV16 and BV32 it
+  encodes and decodes a fixed signal (four frames per call, then a
+  concealed frame) with the state from `init(NULL)`, `*_new()` and
+  `init()` on storage allocated with the private header's struct, and
+  requires the same output from all three, with the hashes the original C
+  library gave. It needs no test framework and no test data.
+- The C3 unit tests in `test/`, built with the library sources.
+- `tests/bvtool_tests.sh` with the C3 `bvtool` (`test/bvtool.c3`).
+
+The C3 tests were ported from the C library's tests, which were removed with
+it:
 
 | C3                                     | Ported from (C tests)                    |
 |----------------------------------------|------------------------------------------|
@@ -117,11 +124,6 @@ generated from the C headers when the C library existed.
 | `broadvoice_tests.c3`                  | `broadvoice_tests.c`                     |
 | `bv_tests.c3`                          | `bv16_tests.c`, `bv32_tests.c` (`-D BV32`) |
 | `bvtest.c3`, `g192.c3`                 | shared helpers, `g192_bit_stream.c`      |
-
-The C tests of internal functions (`test_bitstream.c`, `test_faults.c`,
-`test_filters.c`, `test_lspquan.c`) and the manual CLIs were removed with
-the C library: they needed its internal headers, and the C3 tests above
-replace them.
 
 The unit tests use C3's `@test` functions and the native API. Tests of
 internal functions are declared in the module they test

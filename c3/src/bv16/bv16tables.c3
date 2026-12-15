@@ -26,8 +26,8 @@ module broadvoice::bv16;
  * $Id: bv16tables.c,v 1.1.1.1 2009/11/19 12:10:48 steveu Exp $
  */
 
-// Codec tables. bv16_pp9cb stays an exported global under its C name: the
-// C test suite replaces it (tests/test_interpose.c).
+// Codec tables. bv16_pp9cb stays an exported mutable global under its C name,
+// as in the C library (ABI compatibility); test/test_tables.c3 changes it.
 
 const Float[*] LGCLIMIT =
 {

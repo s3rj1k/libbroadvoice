@@ -16,8 +16,8 @@
 // License along with this program; if not, write to the Free Software
 // Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
-// The C3 version of tests/bvtool.c, with the same command line and output
-// files, so tests/bvtool_tests.sh and c3/tools/compare.sh run either.
+// Ported from the C library's tests/bvtool.c, with the same command line and
+// output files; tests/bvtool_tests.sh and c3/tools/compare.sh run it.
 //
 // Usage:
 //   bvtool gen    [options] OUTPUT.raw

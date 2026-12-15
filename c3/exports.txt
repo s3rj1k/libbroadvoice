@@ -26,7 +26,7 @@ bv32_encode_release
 bv32_fillin
 #
 # Internal functions and tables the C library also exported (kept for ABI
-# compatibility; tests/test_interpose.c replaces the tables)
+# compatibility)
 Levinson
 a2lsp
 apfilter

@@ -3,10 +3,12 @@
 #
 # Makefile for the library, which is written in C3 (see README.md).
 #
-# Two test suites run against it:
-#  - the C tests in ../tests, which use the library through its public C
-#    header and C ABI, as C programs do.
-#  - the C3 tests and tools in test/, built with the library sources.
+# Tests:
+#  - the C3 tests and tools in test/, built with the library sources, and
+#    ../tests/bvtool_tests.sh with the C3 bvtool.
+#  - ../tests/test_capi.c: a C program, built from the public headers and
+#    linked against the shared library as C users are, which checks that the
+#    C ABI works and gives the original C library's output.
 #
 #   make            build the release libraries and headers (build/)
 #   make install    install them (PREFIX, LIBDIR, INCLUDEDIR, DESTDIR)
@@ -45,16 +47,11 @@ C3FLAGS = --no-headers --header-output $(OUT)/headers --use-stdlib=no --fp-math=
 RELEASE = -O2 --safe=no
 SAFE = -O1 --safe=yes
 
-# The C tests see the headers as installed: build/include/ (generated) and
+# test_capi.c sees the headers as installed: build/include/ (generated) and
 # ../src (the rest of the public headers)
-TEST_CFLAGS = -O2 -g -std=gnu99 -I$(OUT)/include -I$(SRCDIR)/src -I$(TESTDIR) \
-              -fno-finite-math-only $(shell pkg-config --cflags criterion)
-CRITERION_LIBS = $(shell pkg-config --libs criterion)
+TEST_CFLAGS = -O2 -std=c99 -Wall -Wextra -Werror -I$(OUT)/include -I$(SRCDIR)/src
 TEST_DATA_DIR ?= $(abspath $(SRCDIR))/test-data/broadcom/floating
 GENERATED_HEADERS = $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h
-
-TEST_SOURCES = $(TESTDIR)/test_broadvoice.c $(TESTDIR)/g192_bit_stream.c
-BVTOOL_SOURCES = $(TESTDIR)/bvtool.c $(TESTDIR)/g192_bit_stream.c
 
 # The C3 tests and tools use the C3 standard library
 TOOL_FLAGS = --header-output $(OUT)/headers --fp-math=strict
@@ -144,18 +141,13 @@ install: lib headers
 	    -e 's|@VERSION@|$(VERSION)|' $(SRCDIR)/broadvoice.pc.in > $(DESTDIR)$(LIBDIR)/pkgconfig/broadvoice.pc
 
 # --------------------------------------------------------------------------
-# The C tests, linked against a build (VARIANT = release or safe)
+# The C ABI test, linked against a build's shared library (VARIANT =
+# release or safe)
 # --------------------------------------------------------------------------
 
-$(OUT)/%/test_broadvoice: $(OUT)/%/libbroadvoice.a $(TEST_SOURCES) $(GENERATED_HEADERS)
-	$(CC) $(TEST_CFLAGS) -DTEST_DATA_DIR='"$(TEST_DATA_DIR)"' $(TEST_SOURCES) $< $(CRITERION_LIBS) -lm -o $@
-
-$(OUT)/%/test_interpose: $(OUT)/%/libbroadvoice.so $(TESTDIR)/test_interpose.c $(GENERATED_HEADERS)
-	$(CC) $(TEST_CFLAGS) $(TESTDIR)/test_interpose.c -L$(@D) -lbroadvoice \
-		-Wl,-rpath,$(abspath $(@D)) $(CRITERION_LIBS) -ldl -lm -o $@
-
-$(OUT)/%/bvtool: $(OUT)/%/libbroadvoice.a $(BVTOOL_SOURCES) $(GENERATED_HEADERS)
-	$(CC) $(TEST_CFLAGS) $(BVTOOL_SOURCES) $< -lm -o $@
+$(OUT)/%/test_capi: $(OUT)/%/libbroadvoice.so $(TESTDIR)/test_capi.c $(GENERATED_HEADERS)
+	$(CC) $(TEST_CFLAGS) $(TESTDIR)/test_capi.c -L$(@D) -lbroadvoice \
+		-Wl,-rpath,$(abspath $(@D)) -o $@
 
 # --------------------------------------------------------------------------
 # The C3 tests and tools (build/VARIANT/c3/)
@@ -188,13 +180,10 @@ tools: $(addprefix $(OUT)/release/c3/,$(C3_TOOLS))
 # Running the tests
 # --------------------------------------------------------------------------
 
-# The C tests, then the C3 tests; tests/bvtool_tests.sh runs with the C and
-# with the C3 bvtool.
-check-%: $(OUT)/%/test_broadvoice $(OUT)/%/test_interpose $(OUT)/%/bvtool \
-         $(OUT)/%/c3/unit_tests $(addprefix $(OUT)/%/c3/,$(C3_TOOLS))
-	$(OUT)/$*/test_broadvoice
-	$(OUT)/$*/test_interpose
-	BVTOOL=$(OUT)/$*/bvtool TEST_DATA_DIR=$(TEST_DATA_DIR) sh $(TESTDIR)/bvtool_tests.sh
+# The C ABI test, the C3 unit tests, then tests/bvtool_tests.sh with the C3
+# bvtool
+check-%: $(OUT)/%/test_capi $(OUT)/%/c3/unit_tests $(addprefix $(OUT)/%/c3/,$(C3_TOOLS))
+	$(OUT)/$*/test_capi
 	BROADVOICE_TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/c3/unit_tests
 	BVTOOL=$(OUT)/$*/c3/bvtool TEST_DATA_DIR=$(TEST_DATA_DIR) sh $(TESTDIR)/bvtool_tests.sh
 
@@ -205,10 +194,9 @@ check: check-release
 # --------------------------------------------------------------------------
 
 # tools/reference.sha256 holds the hashes of the original C library's output
-# for every case of tools/compare.sh (the same on amd64 and arm64). Both the
-# C bvtool and the C3 bvtool must reproduce it.
-compare: $(OUT)/release/bvtool $(OUT)/release/c3/bvtool
-	sh tools/compare.sh check $(OUT)/release/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
+# for every case of tools/compare.sh (the same on amd64 and arm64). bvtool
+# must reproduce it.
+compare: $(OUT)/release/c3/bvtool
 	sh tools/compare.sh check $(OUT)/release/c3/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
 
 # The public C header against the header c3c generates for the library:
