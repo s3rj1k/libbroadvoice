@@ -2,8 +2,6 @@
 //! autocorrelation.
 
 use super::typedef::Float;
-use crate::ffi::{slice, slice_mut};
-use core::ffi::c_int;
 
 /// Maximum analysis window size
 const WINSZ: usize = 320;
@@ -24,30 +22,5 @@ pub fn autocor(r: &mut [Float], x: &[Float], window: &[Float]) {
             a0 += buf[n] * buf[n - i];
         }
         *r = a0;
-    }
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `Autocor`.
-///
-/// # Safety
-///
-/// `r` must be valid for `m + 1` elements, `x` and `window` for `l_window`
-/// (at most 320).
-#[unsafe(export_name = "Autocor")]
-pub unsafe extern "C" fn c_autocor(
-    r: *mut Float,
-    x: *mut Float,
-    window: *const Float,
-    l_window: c_int,
-    m: c_int,
-) {
-    unsafe {
-        autocor(
-            slice_mut(r, m + 1),
-            slice(x, l_window),
-            slice(window, l_window),
-        );
     }
 }

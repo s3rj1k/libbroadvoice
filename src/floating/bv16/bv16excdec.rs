@@ -2,7 +2,6 @@
 //! decoding with long-term synthesis.
 
 use super::bv16cnst::{CBSZ, FRSZ, LTMOFF, VDIM};
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::typedef::Float;
 
 /// Decode the excitation of a frame into `ltsym[LTMOFF..LTMOFF + FRSZ]`
@@ -47,34 +46,6 @@ pub fn excdec_w_lt_synth(
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `excdec_w_LT_synth`.
-///
-/// # Safety
-///
-/// `ltsym` must be valid for LTMOFF + FRSZ elements, `idx` for FRSZ / VDIM,
-/// `b` for 3, `cb` for CBSZ * VDIM, and `ee` for one; `pp` at most MAXPP.
-#[unsafe(export_name = "excdec_w_LT_synth")]
-pub unsafe extern "C" fn c_excdec_w_lt_synth(
-    ltsym: *mut Float,
-    idx: *mut i16,
-    gainq: Float,
-    b: *mut Float,
-    pp: i16,
-    cb: *const Float,
-    ee: *mut Float,
-) {
-    unsafe {
-        *ee = excdec_w_lt_synth(
-            slice_mut(ltsym, (LTMOFF + FRSZ) as i32),
-            slice(idx, (FRSZ / VDIM) as i32),
-            gainq,
-            slice(b, 3),
-            pp as usize,
-            slice(cb, (CBSZ * VDIM) as i32),
-        );
-    }
-}
 
 #[cfg(test)]
 mod tests {

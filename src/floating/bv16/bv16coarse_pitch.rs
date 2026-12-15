@@ -6,7 +6,6 @@ use super::bv16cnst::{
     MAX_NPEAKS, MAXPPD, MAXPPD1, MINPPD, MPR1, MPR2, MPTH4, SMDTH1, SMDTH2, TH1, TH2, XDOFF,
 };
 use super::bv16tables::{bv16_MPTH, bv16_adf, bv16_bdf, bv16_x, bv16_x2};
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::typedef::Float;
 use core::ffi::c_int;
 
@@ -252,29 +251,6 @@ fn is_submultiple(lag: c_int, of: c_int) -> bool {
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `coarsepitch`.
-///
-/// # Safety
-///
-/// `xw` must be valid for FRSZ elements, `xwdm` for XDOFF and `dfm` for
-/// DFO.
-#[unsafe(export_name = "coarsepitch")]
-pub unsafe extern "C" fn c_coarsepitch(
-    xw: *mut Float,
-    xwdm: *mut Float,
-    dfm: *mut Float,
-    cpplast: c_int,
-) -> c_int {
-    unsafe {
-        coarsepitch(
-            slice(xw, FRSZ as c_int),
-            slice_mut(xwdm, XDOFF as c_int),
-            slice_mut(dfm, DFO as c_int),
-            cpplast,
-        )
-    }
-}
 
 #[cfg(test)]
 mod tests {

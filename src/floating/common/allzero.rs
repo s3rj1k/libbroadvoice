@@ -3,8 +3,6 @@
 
 use super::allpole::{MAXDIM, MAXORDER};
 use super::typedef::Float;
-use crate::ffi::{overlap, slice, slice_mut};
-use core::ffi::c_int;
 
 /// All-zero filter of order m = `mem.len()`:
 /// y[n] = a[0] x[n] + a[1] x[n-1] + ... + a[m] x[n-m], for n < `x.len()`.
@@ -44,38 +42,6 @@ pub fn azfilter_in_place(a: &[Float], xy: &mut [Float], mem: &mut [Float], updat
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `azfilter`.
-///
-/// # Safety
-///
-/// `a` must be valid for `m + 1` elements, `mem` for `m`, `x` and `y` for
-/// `lg` (they may be the same), with `m <= 8` and `lg <= 160`.
-#[unsafe(export_name = "azfilter")]
-pub unsafe extern "C" fn c_azfilter(
-    a: *const Float,
-    m: c_int,
-    x: *mut Float,
-    y: *mut Float,
-    lg: c_int,
-    mem: *mut Float,
-    update: i16,
-) {
-    unsafe {
-        let a = slice(a, m + 1);
-        let mem = slice_mut(mem, m);
-        if overlap(x, y, lg) {
-            // In place (x == y, as the codec calls it): each input is read
-            // before its output is written
-            let mut tmp = [0.0; MAXDIM];
-            let tmp = &mut tmp[..lg as usize];
-            tmp.copy_from_slice(slice(x, lg));
-            azfilter(a, tmp, slice_mut(y, lg), mem, update != 0);
-        } else {
-            azfilter(a, slice(x, lg), slice_mut(y, lg), mem, update != 0);
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

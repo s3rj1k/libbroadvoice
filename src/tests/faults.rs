@@ -260,22 +260,6 @@ fn bv32_gaindec_extreme_history() {
     assert!(nclglim <= 50, "the limit counter did not saturate");
 }
 
-#[test]
-fn bv16_gaindec_fe_updates_predictor() {
-    let before: [Float; MAX_LGPORDER] = core::array::from_fn(|i| 0.5 * i as Float);
-    let mut lgpm = before;
-    let lgq = bv16gaindec::gaindec_fe(7.0, &mut lgpm);
-    assert!(close(lgq, 7.0, 1e-12));
-    // BV16 uses an 8th order log-gain predictor; its memory shifts by one
-    for i in 1..8 {
-        assert!(
-            close(lgpm[i], before[i - 1], 1e-12),
-            "lgpm[{i}] not shifted"
-        );
-    }
-    assert!(lgpm[0].is_finite());
-}
-
 /*- Gain quantization ------------------------------------------------------*/
 
 /// Extreme gain history must be clamped to the edges of the limit table,

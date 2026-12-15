@@ -4,9 +4,7 @@
 use super::bvcommon::{LPCO, NGRD};
 use super::cmtables::grid;
 use super::typedef::Float;
-use crate::ffi::{slice, slice_mut};
 use crate::math::acosf;
-use core::ffi::c_int;
 
 /// The C library's value of pi (not f64::consts::PI: the results depend on it)
 #[allow(clippy::approx_constant)]
@@ -121,19 +119,4 @@ fn ev_cheb(x: Float, c: &[Float], nd2: usize) -> Float {
         b[i] = c[nd2 - i] - b[i - 2] + t * b[i - 1];
     }
     c[0] - b[nd2 - 2] + x * b[nd2 - 1]
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `a2lsp`.
-///
-/// # Safety
-///
-/// `pc` must be valid for LPCO + 1 elements, `lsp` and `old_lsp` for LPCO.
-#[unsafe(export_name = "a2lsp")]
-pub unsafe extern "C" fn c_a2lsp(pc: *mut Float, lsp: *mut Float, old_lsp: *mut Float) {
-    unsafe {
-        let n = LPCO as c_int;
-        a2lsp(slice(pc, n + 1), slice_mut(lsp, n), slice_mut(old_lsp, n));
-    }
 }

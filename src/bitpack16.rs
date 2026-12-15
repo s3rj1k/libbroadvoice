@@ -2,7 +2,6 @@
 //! parameters into bytes.
 
 use crate::bitstream::BitstreamState;
-use crate::ffi::{slice, slice_mut};
 use core::ffi::c_int;
 
 /// The parameters of a frame (the C library's `struct BV16_Bit_Stream`,
@@ -66,30 +65,6 @@ pub fn bitunpack(packed: &[u8]) -> Bv16BitStream {
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `bv16_bitpack`.
-///
-/// # Safety
-///
-/// `packed` must be valid for FRAME_BYTES bytes, `bs` point to a valid
-/// struct.
-#[unsafe(export_name = "bv16_bitpack")]
-pub unsafe extern "C" fn c_bitpack(packed: *mut u8, bs: *mut Bv16BitStream) -> c_int {
-    unsafe { bitpack(slice_mut(packed, FRAME_BYTES as c_int), &*bs) as c_int }
-}
-
-/// The C library's `bv16_bitunpack`.
-///
-/// # Safety
-///
-/// `packed` must be valid for FRAME_BYTES bytes, `bs` point to a
-/// writable struct.
-#[unsafe(export_name = "bv16_bitunpack")]
-pub unsafe extern "C" fn c_bitunpack(packed: *const u8, bs: *mut Bv16BitStream) {
-    unsafe {
-        *bs = bitunpack(slice(packed, FRAME_BYTES as c_int));
-    }
-}
 
 #[cfg(test)]
 mod tests {

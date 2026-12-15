@@ -10,8 +10,8 @@ licence. Steve Underwood <steveu@coppice.org> turned it into a C library
 with a clean, usable interface, on a range of platforms.
 
 This library is that C library ported to Rust. It builds into a
-`libbroadvoice.so`/`.a` with the same C ABI (the same exported functions,
-tables and struct layouts, the same SONAME `libbroadvoice.so.0`), the same
+`libbroadvoice.so`/`.a` with the same C API (the same public functions and
+struct layouts, the same SONAME `libbroadvoice.so.0`), the same
 C headers (generated from the Rust code, equal to the hand-written ones in
 `include/`) and `broadvoice.pc`, and its output is
 byte-identical to the C library's. The C library's tests were ported to
@@ -42,7 +42,7 @@ output:
   were then ported to Rust (`src/tests/`, one module per C test file, and
   `tests/codec.rs`), and `bvtool` too (`src/bin/bvtool/`, with the same
   options, messages and output): what is left in C tests the C API
-  (`tests/abi_test.c`, `tests/abi_interpose.c`). The manual test programs
+  (`tests/abi_test.c`). The manual test programs
   (`broadvoice_tests`, `bv16_tests`, `bv32_tests`) went with the C build;
   `bvtool` covers what they did.
 
@@ -57,7 +57,7 @@ one batch at a time with all the checks below passing after each:
   programs can read the fields), and the codec loops are their safe methods:
   `Bv16EncodeState::encode`, `Bv16DecodeState::decode` and `fillin`, and the
   same for BV32.
-- Each exported C function is a small `unsafe extern "C"` wrapper under its
+- Each public C function is a small `unsafe extern "C"` wrapper under its
   C name, which turns the C pointers and lengths into slices (`src/ffi.rs`)
   and calls the safe code. `unsafe` is left only in these wrappers, the
   slice helpers of `src/ffi.rs`, the libm calls (`src/math.rs`) and the
@@ -77,9 +77,12 @@ one batch at a time with all the checks below passing after each:
   injection still applies.
 - The arithmetic is the C code's, operation by operation (including its
   single precision steps), so the output stays byte-identical.
-- The tables keep the C files' layout, read-only data; the code reads
-  them directly, and the library still reaches them through the GOT, so a
-  program can replace them (`tests/abi_interpose.c`).
+- The tables keep the C files' layout, read-only data.
+- Only the public API is exported. The C library also exported its
+  internal functions (`Levinson`, `a2lsp`, `bv32_bitpack`, ...) and its
+  tables, 100 symbols no program should use: they are internal, so a
+  program can no longer replace a table (interposition) or call them. The
+  SONAME is the same.
 
 Where C had undefined behaviour, the Rust code is defined:
 
@@ -235,7 +238,6 @@ need no `unsafe` from Rust.
     storage, `init(NULL)`, `new`) coding alike, a frame per call or many;
     allocation failure giving `NULL`; the Broadcom reference vectors coded
     bit-exactly through the C entry points.
-  - `tests/abi_interpose.c`: a C program replacing the exported tables.
   - `tests/bvtool_tests.sh` (330 checks through `bvtool`): frames per
     call, packed and G.192 streams, frame loss on encode and on decode
     agreeing, `bvtool compare`.
@@ -246,10 +248,9 @@ need no `unsafe` from Rust.
   arm64, against the Rust `bvtool`. Its `--state` cases repeat the default
   one: the Rust API has one kind of state (`make check` compares the C
   API's three).
-- `make abi`: `exports.txt` lists the 122 symbols the C library's
-  `libbroadvoice.so` exports (72 functions, 50 read-only tables); the Rust
-  library must export exactly these, of the same kind, with the SONAME
-  `libbroadvoice.so.0`; and `make header-check` (see C headers).
+- `make abi`: `exports.txt` lists the 22 public functions; the library
+  must export exactly these, with the SONAME `libbroadvoice.so.0`; and
+  `make header-check` (see C headers).
 
 Rust does not contract floating-point operations or reorder them, and the
 code keeps the C order of every operation, the C value of pi and the C

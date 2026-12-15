@@ -1,10 +1,9 @@
 //! Ported from the C library's src/floating/bv16/bv16lspdec.c: LSP decoding,
 //! and the LSP predictor update of packet loss concealment.
 
-use super::bv16cnst::{LSPECBSZ1, LSPECBSZ2, LSPPORDER};
+use super::bv16cnst::{LSPECBSZ1, LSPECBSZ2};
 use super::bv16lspquan::{ma_predict, ma_update};
 use super::bv16tables::{bv16_lspecb1, bv16_lspecb2, bv16_lspmean};
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::bvcommon::{LPCO, STBLDIM};
 use crate::floating::common::stblchck::stblchck;
 use crate::floating::common::stblzlsp::stblz_lsp;
@@ -84,69 +83,9 @@ pub fn lspplc(lspq: &[Float], lsppm: &mut [Float]) {
 
 // ---- C ABI -----------------------------------------------------------------
 
-/// The C library's `lspdec`.
-///
-/// # Safety
-///
-/// `lspq` and `lspq_last` must be valid for LPCO elements, `lspidx` for 2
-/// and `lsppm` for LPCO * LSPPORDER.
-#[unsafe(export_name = "lspdec")]
-pub unsafe extern "C" fn c_lspdec(
-    lspq: *mut Float,
-    lspidx: *mut i16,
-    lsppm: *mut Float,
-    lspq_last: *mut Float,
-) {
-    unsafe {
-        let n = LPCO as c_int;
-        lspdec(
-            slice_mut(lspq, n),
-            slice_mut(lspidx, 2),
-            slice_mut(lsppm, n * LSPPORDER as c_int),
-            slice(lspq_last, n),
-        );
-    }
-}
-
-/// The C library's `vqdec`.
-///
-/// # Safety
-///
-/// `xq` must be valid for `vdim` elements and `cb` for `(idx + 1) * vdim`
-/// (`cbsz` is not used, as in C).
-#[unsafe(export_name = "vqdec")]
-pub unsafe extern "C" fn c_vqdec(
-    xq: *mut Float,
-    idx: i16,
-    cb: *const Float,
-    vdim: c_int,
-    _cbsz: c_int,
-) {
-    unsafe {
-        vqdec(
-            slice_mut(xq, vdim),
-            idx,
-            slice(cb, (c_int::from(idx) + 1) * vdim),
-            vdim as usize,
-        );
-    }
-}
-
-/// The C library's `lspplc`.
-///
-/// # Safety
-///
-/// `lspq` must be valid for LPCO elements, `lsppm` for LPCO * LSPPORDER.
-#[unsafe(export_name = "lspplc")]
-pub unsafe extern "C" fn c_lspplc(lspq: *mut Float, lsppm: *mut Float) {
-    unsafe {
-        let n = LPCO as c_int;
-        lspplc(slice(lspq, n), slice_mut(lsppm, n * LSPPORDER as c_int));
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::bv16cnst::LSPPORDER;
     use super::super::bv16lspquan::lspquan;
     use super::*;
 

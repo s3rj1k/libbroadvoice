@@ -2,8 +2,6 @@
 //! recursion.
 
 use super::typedef::Float;
-use crate::ffi::{slice, slice_mut};
-use core::ffi::c_int;
 
 /// The LPC coefficients `a` of order m = `a.len() - 1` (m >= 1) from the
 /// autocorrelations `r` (m + 1 values), by Levinson-Durbin recursion.
@@ -49,22 +47,6 @@ pub fn levinson(r: &[Float], a: &mut [Float], old_a: &mut [Float]) {
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `Levinson`.
-///
-/// # Safety
-///
-/// `r`, `a` and `old_a` must be valid for `m + 1` elements, `m >= 1`.
-#[unsafe(export_name = "Levinson")]
-pub unsafe extern "C" fn c_levinson(r: *mut Float, a: *mut Float, old_a: *mut Float, m: c_int) {
-    unsafe {
-        levinson(
-            slice(r, m + 1),
-            slice_mut(a, m + 1),
-            slice_mut(old_a, m + 1),
-        );
-    }
-}
 
 #[cfg(test)]
 mod tests {

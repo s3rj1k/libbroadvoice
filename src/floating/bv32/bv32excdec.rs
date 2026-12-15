@@ -1,9 +1,8 @@
 //! Ported from the C library's src/floating/bv32/bv32excdec.c: excitation
 //! decoding with long-term synthesis.
 
-use super::bv32cnst::{CBSZ, FRSZ, LTMOFF, NSF, NVPSF, SFRSZ, VDIM};
+use super::bv32cnst::{CBSZ, LTMOFF, NSF, NVPSF, SFRSZ, VDIM};
 use super::bv32tables::bv32_cccb;
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::typedef::Float;
 
 /// Decode the excitation of a frame into `ltsymd[LTMOFF..LTMOFF + FRSZ]`
@@ -48,32 +47,4 @@ pub fn excdec_w_lt_synth(
         }
     }
     e
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `bv32_excdec_w_LT_synth`.
-///
-/// # Safety
-///
-/// `ltsymd` must be valid for LTMOFF + FRSZ elements, `idx` for NVPSF,
-/// `gainq` for NSF, `b` for 3, and `ee` for one; `pp` at most MAXPP.
-#[unsafe(export_name = "bv32_excdec_w_LT_synth")]
-pub unsafe extern "C" fn c_excdec_w_lt_synth(
-    ltsymd: *mut Float,
-    idx: *mut i16,
-    gainq: *mut Float,
-    b: *mut Float,
-    pp: i16,
-    ee: *mut Float,
-) {
-    unsafe {
-        *ee = excdec_w_lt_synth(
-            slice_mut(ltsymd, (LTMOFF + FRSZ) as i32),
-            slice(idx, NVPSF as i32),
-            slice(gainq, NSF as i32),
-            slice(b, 3),
-            pp as usize,
-        );
-    }
 }

@@ -3,12 +3,10 @@
 
 use super::bv16cnst::{LSPECBSZ1, LSPECBSZ2, LSPPORDER};
 use super::bv16tables::{bv16_lspecb1, bv16_lspecb2, bv16_lspmean, bv16_lspp};
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::bvcommon::{LPCO, STBLDIM};
 use crate::floating::common::stblchck::stblchck;
 use crate::floating::common::stblzlsp::stblz_lsp;
 use crate::floating::common::typedef::Float;
-use core::ffi::c_int;
 
 /// The MA-predicted LSP vector (less the mean) from the predictor memory
 /// `lsppm` (LPCO rows of LSPPORDER)
@@ -175,88 +173,5 @@ pub fn svqwmse(
     }
     if sign < 0 {
         *idx = (2 * cbsz as i16 - 1) - *idx;
-    }
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `lspquan`.
-///
-/// # Safety
-///
-/// `lspq` and `lsp` must be valid for LPCO elements, `lspidx` for 2 and
-/// `lsppm` for LPCO * LSPPORDER.
-#[unsafe(export_name = "lspquan")]
-pub unsafe extern "C" fn c_lspquan(
-    lspq: *mut Float,
-    lspidx: *mut i16,
-    lsp: *mut Float,
-    lsppm: *mut Float,
-) {
-    unsafe {
-        let n = LPCO as c_int;
-        lspquan(
-            slice_mut(lspq, n),
-            slice_mut(lspidx, 2),
-            slice(lsp, n),
-            slice_mut(lsppm, n * LSPPORDER as c_int),
-        );
-    }
-}
-
-/// The C library's `vqmse`.
-///
-/// # Safety
-///
-/// `xq` and `x` must be valid for `vdim` elements, `cb` for `cbsz * vdim`,
-/// `idx` for one; `vdim > 0`.
-#[unsafe(export_name = "vqmse")]
-pub unsafe extern "C" fn c_vqmse(
-    xq: *mut Float,
-    idx: *mut i16,
-    x: *mut Float,
-    cb: *const Float,
-    vdim: c_int,
-    cbsz: c_int,
-) {
-    unsafe {
-        vqmse(
-            slice_mut(xq, vdim),
-            &mut *idx,
-            slice(x, vdim),
-            slice(cb, cbsz * vdim),
-            vdim as usize,
-        );
-    }
-}
-
-/// The C library's `svqwmse`.
-///
-/// # Safety
-///
-/// `xq`, `x` and `w` must be valid for `vdim` elements, `xa` for STBLDIM,
-/// `cb` for `cbsz * vdim`, `idx` for one; `vdim > 0`.
-#[unsafe(export_name = "svqwmse")]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn c_svqwmse(
-    xq: *mut Float,
-    idx: *mut i16,
-    x: *mut Float,
-    xa: *mut Float,
-    w: *mut Float,
-    cb: *const Float,
-    vdim: c_int,
-    cbsz: c_int,
-) {
-    unsafe {
-        svqwmse(
-            slice_mut(xq, vdim),
-            &mut *idx,
-            slice(x, vdim),
-            slice(xa, STBLDIM as c_int),
-            slice(w, vdim),
-            slice(cb, cbsz * vdim),
-            vdim as usize,
-        );
     }
 }

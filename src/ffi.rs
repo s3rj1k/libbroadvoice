@@ -44,13 +44,3 @@ pub(crate) unsafe fn slice_mut<'a, T>(p: *mut T, len: c_int) -> &'a mut [T] {
         }
     }
 }
-
-/// Whether the `len` elements at `a` and at `b` share memory.
-pub(crate) fn overlap<T>(a: *const T, b: *const T, len: c_int) -> bool {
-    if len <= 0 {
-        return false;
-    }
-    let bytes = len as usize * core::mem::size_of::<T>();
-    let (a, b) = (a as usize, b as usize);
-    a < b.wrapping_add(bytes) && b < a.wrapping_add(bytes)
-}

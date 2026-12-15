@@ -3,9 +3,7 @@
 
 use super::bv16cnst::{FRSZ, LX, PPCBSZ, XOFF};
 use super::bv16tables::bv16_pp9cb;
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::typedef::Float;
-use core::ffi::c_int;
 
 /// Quantize the 3-tap pitch predictor of the frame of `x` (LX: the memory,
 /// then the frame at XOFF) at pitch period `pp` (MINPP to MAXPP - 1) with
@@ -77,26 +75,6 @@ pub fn pitchtapquan(x: &[Float], pp: usize, b: &mut [Float]) -> (usize, Float) {
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `pitchtapquan`.
-///
-/// # Safety
-///
-/// `x` must be valid for LX elements, `b` for 3, `re` for one; `pp` from
-/// MINPP to MAXPP - 1.
-#[unsafe(export_name = "pitchtapquan")]
-pub unsafe extern "C" fn c_pitchtapquan(
-    x: *mut Float,
-    pp: c_int,
-    b: *mut Float,
-    re: *mut Float,
-) -> c_int {
-    unsafe {
-        let (qidx, e) = pitchtapquan(slice(x, LX as c_int), pp as usize, slice_mut(b, 3));
-        *re = e;
-        qidx as c_int
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -2,7 +2,6 @@
 //! long-term (pitch) postfilter of the BV16 decoder.
 
 use super::bv16cnst::{ATHLD1, ATHLD2, DPPQNS, FRSZ, LXQ, MAXPP, MINPP, NINT, SCLTPF, XQOFF};
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::typedef::Float;
 use crate::math::sqrtf;
 use core::ffi::c_int;
@@ -117,40 +116,6 @@ pub fn postfilter(s: &[Float], pp: c_int, st: &mut Postfilter, e: &mut [Float]) 
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `postfilter`.
-///
-/// # Safety
-///
-/// `s` must be valid for LXQ elements, `e` for FRSZ (not overlapping `s`),
-/// `b_prv` for 2, `ma_a` and `pp_prv` for one.
-#[unsafe(export_name = "postfilter")]
-pub unsafe extern "C" fn c_postfilter(
-    s: *mut Float,
-    pp: c_int,
-    ma_a: *mut Float,
-    b_prv: *mut Float,
-    pp_prv: *mut c_int,
-    e: *mut Float,
-) {
-    unsafe {
-        let mut st = Postfilter {
-            ma_a: *ma_a,
-            b_prv: [*b_prv, *b_prv.add(1)],
-            pp_prv: *pp_prv,
-        };
-        postfilter(
-            slice(s, LXQ as c_int),
-            pp,
-            &mut st,
-            slice_mut(e, FRSZ as c_int),
-        );
-        *ma_a = st.ma_a;
-        *b_prv = st.b_prv[0];
-        *b_prv.add(1) = st.b_prv[1];
-        *pp_prv = st.pp_prv;
-    }
-}
 
 #[cfg(test)]
 mod tests {

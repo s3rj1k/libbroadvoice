@@ -53,6 +53,7 @@ mod floating {
         pub mod bv16ptdec;
         pub mod bv16ptquan;
         #[rustfmt::skip] // the C rows and columns
+        #[allow(non_upper_case_globals)] // the C names
         pub mod bv16tables;
     } // mod bv16
     pub mod bv32 {
@@ -72,6 +73,7 @@ mod floating {
         pub mod bv32ptdec;
         pub mod bv32ptquan;
         #[rustfmt::skip] // the C rows and columns
+        #[allow(non_upper_case_globals)] // the C names
         pub mod bv32tables;
     } // mod bv32
     pub mod common {
@@ -81,6 +83,7 @@ mod floating {
         pub mod autocor;
         pub mod bvcommon;
         #[rustfmt::skip] // the C rows and columns
+        #[allow(non_upper_case_globals)] // the C names
         pub mod cmtables;
         pub mod levdur;
         pub mod lsp2a;

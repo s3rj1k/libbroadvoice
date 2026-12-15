@@ -1,11 +1,9 @@
 //! Ported from the C library's src/floating/bv32/bv32excquan.c: excitation
 //! quantization by noise feedback coding.
 
-use super::bv32cnst::{CBSZ, FRSZ, MAXPP1, NVPSSF, SFRSZ, VDIM};
-use crate::ffi::{slice, slice_mut};
+use super::bv32cnst::{CBSZ, FRSZ, MAXPP1, SFRSZ, VDIM};
 use crate::floating::common::bvcommon::LPCO;
 use crate::floating::common::typedef::Float;
-use core::ffi::c_int;
 
 /// The filters of the noise feedback coder
 #[derive(Clone, Copy, Debug)]
@@ -154,52 +152,4 @@ pub fn excquan(
     }
     ltnfm.copy_within(SFRSZ..SFRSZ + MAXPP1, 0);
     ltsym.copy_within(SFRSZ..SFRSZ + MAXPP1, 0);
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `bv32_excquan`.
-///
-/// # Safety
-///
-/// `qv` and `d` must be valid for SFRSZ elements, `idx` for NVPSSF, `h` for
-/// LPCO + 1, `b` for 3, `ltsym` and `ltnfm` for MAXPP1 + FRSZ, `stnfm` for
-/// LPCO, `cb` for CBSZ * VDIM; `pp` from MINPP to MAXPP - 1.
-#[unsafe(export_name = "bv32_excquan")]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn c_excquan(
-    qv: *mut Float,
-    idx: *mut i16,
-    d: *mut Float,
-    h: *mut Float,
-    b: *mut Float,
-    beta: Float,
-    ltsym: *mut Float,
-    ltnfm: *mut Float,
-    stnfm: *mut Float,
-    cb: *mut Float,
-    pp: c_int,
-) {
-    unsafe {
-        let (lpco, lt) = (LPCO as c_int, (MAXPP1 + FRSZ) as c_int);
-        let f = Filters {
-            h: slice(h, lpco + 1),
-            b: slice(b, 3),
-            beta,
-        };
-        let mut mem = Memory {
-            ltsym: slice_mut(ltsym, lt),
-            ltnfm: slice_mut(ltnfm, lt),
-            stnfm: slice_mut(stnfm, lpco),
-        };
-        excquan(
-            slice_mut(qv, SFRSZ as c_int),
-            slice_mut(idx, NVPSSF as c_int),
-            slice(d, SFRSZ as c_int),
-            &f,
-            &mut mem,
-            slice(cb, (CBSZ * VDIM) as c_int),
-            pp as usize,
-        );
-    }
 }

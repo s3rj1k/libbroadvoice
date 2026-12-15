@@ -3,7 +3,6 @@
 
 use super::bvcommon::LPCO;
 use super::typedef::Float;
-use crate::ffi::{slice, slice_mut};
 use crate::math::cosf;
 
 /// Maximum LPC order + 1
@@ -36,19 +35,5 @@ pub fn lsp2a(lsp: &[Float], a: &mut [Float]) {
     for i in 1..LPCO {
         let n = i + 1;
         a[n] = 0.5 * (p[i] + p[n] + q[n] - q[i]);
-    }
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `lsp2a`.
-///
-/// # Safety
-///
-/// `lsp` must be valid for LPCO elements, `a` for LPCO + 1.
-#[unsafe(export_name = "lsp2a")]
-pub unsafe extern "C" fn c_lsp2a(lsp: *mut Float, a: *mut Float) {
-    unsafe {
-        lsp2a(slice(lsp, LPCO as i32), slice_mut(a, LPCO as i32 + 1));
     }
 }

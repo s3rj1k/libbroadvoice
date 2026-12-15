@@ -1,19 +1,16 @@
 //! Ported from the C library's src/floating/common/cmtables.c: the tables both
 //! codecs use (bandwidth expansion, weighting and the LSP search grid).
-//! Exported under their C names as read-only data.
+//! Under their C names. (The C library exported them.)
 
 use crate::floating::common::typedef::Float;
 
-#[unsafe(no_mangle)]
 pub static bwel: [Float; 9] = [
     1.000000, 0.968526251091, 0.938025365420, 0.908506308303, 0.879914932377,
     0.852235186110, 0.825387345342, 0.799409908158, 0.774255089985,
 ];
 
-#[unsafe(no_mangle)]
 pub static STWAL: [Float; 9] = [1.000000, 0.750000, 0.562500, 0.421875, 0.316406, 0.237305, 0.177979, 0.133484, 0.100098];
 
-#[unsafe(no_mangle)]
 pub static grid: [Float; 60] = [
     0.9999390,  0.9935608,  0.9848633,  0.9725342,  0.9577942,  0.9409180,  0.9215393,  0.8995972,
     0.8753662,  0.8487854,  0.8198242,  0.7887573,  0.7558899,  0.7213440,  0.6853943,  0.6481323,

@@ -4,7 +4,6 @@
 use super::bv16cnst::{GPO, INVFRSZ, LGPECBSZ, LGPORDER, MINLG, NFDM, TMINLG};
 use super::bv16gainquan::lgclimit_index;
 use super::bv16tables::{bv16_lgclimit, bv16_lgmean, bv16_lgp, bv16_lgpecb, bv16_lgpecb_nh};
-use crate::ffi::slice_mut;
 use crate::floating::common::typedef::Float;
 use crate::math::{fabs, ln, powf};
 
@@ -75,19 +74,6 @@ pub fn gaindec(
     }
 }
 
-/// Update the log-gain predictor memory `lgpm` (LGPORDER) for a lost frame
-/// with the last log-gain `lgq_last`, and return it
-pub fn gaindec_fe(lgq_last: Float, lgpm: &mut [Float]) -> Float {
-    // The estimated log-gain
-    let mut elg = 0.0;
-    for i in 0..LGPORDER {
-        elg += bv16_lgp[i] * lgpm[i];
-    }
-    lgpm.copy_within(0..LGPORDER - 1, 1);
-    lgpm[0] = lgq_last - bv16_lgmean - elg;
-    lgq_last
-}
-
 /// Update the log-gain quantizer memory `lgeqm` (GPO) and the last two
 /// quantized log-gains `lgqm` (2) from the energy `e` of the excitation of
 /// a concealed frame
@@ -112,58 +98,6 @@ pub fn gainplc(e: Float, lgeqm: &mut [Float], lgqm: &mut [Float]) {
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `gaindec`.
-///
-/// # Safety
-///
-/// `lgpm` must be valid for LGPORDER elements, `prevlg` for 2, the others
-/// for one; `gidx` a codebook index.
-#[unsafe(export_name = "gaindec")]
-pub unsafe extern "C" fn c_gaindec(
-    lgq: *mut Float,
-    gidx: i16,
-    lgpm: *mut Float,
-    prevlg: *mut Float,
-    level: Float,
-    nggalgc: *mut i16,
-    lg_el: *mut Float,
-) -> Float {
-    unsafe {
-        let g = gaindec(
-            gidx as usize,
-            slice_mut(lgpm, LGPORDER as i32),
-            slice_mut(prevlg, 2),
-            level,
-            &mut *nggalgc,
-        );
-        *lgq = g.lgq;
-        *lg_el = g.lg_el;
-        g.gain
-    }
-}
-
-/// The C library's `gaindec_fe`.
-///
-/// # Safety
-///
-/// `lgpm` must be valid for LGPORDER elements.
-#[unsafe(export_name = "gaindec_fe")]
-pub unsafe extern "C" fn c_gaindec_fe(lgq_last: Float, lgpm: *mut Float) -> Float {
-    unsafe { gaindec_fe(lgq_last, slice_mut(lgpm, LGPORDER as i32)) }
-}
-
-/// The C library's `gainplc`.
-///
-/// # Safety
-///
-/// `lgeqm` must be valid for GPO elements, `lgqm` for 2.
-#[unsafe(export_name = "gainplc")]
-pub unsafe extern "C" fn c_gainplc(e: Float, lgeqm: *mut Float, lgqm: *mut Float) {
-    unsafe {
-        gainplc(e, slice_mut(lgeqm, GPO as i32), slice_mut(lgqm, 2));
-    }
-}
 
 #[cfg(test)]
 mod tests {

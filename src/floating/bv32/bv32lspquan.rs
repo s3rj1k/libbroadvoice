@@ -4,11 +4,9 @@
 
 use super::bv32cnst::{LSPECBSZ1, LSPECBSZ21, LSPECBSZ22, LSPPORDER, SVD1, SVD2};
 use super::bv32tables::{bv32_lspecb1, bv32_lspecb21, bv32_lspecb22, bv32_lspmean, bv32_lspp};
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::bvcommon::LPCO;
 use crate::floating::common::stblzlsp::stblz_lsp;
 use crate::floating::common::typedef::Float;
-use core::ffi::c_int;
 
 /// The MA-predicted LSP vector (less the mean) from the predictor memory
 /// `lsppm` (LPCO rows of LSPPORDER)
@@ -197,30 +195,4 @@ fn vqwmse(xq: &mut [Float], x: &[Float], w: &[Float], cb: &[Float], vdim: usize)
     let j = idx as usize * vdim;
     xq[..vdim].copy_from_slice(&cb[j..j + vdim]);
     idx
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `bv32_lspquan`.
-///
-/// # Safety
-///
-/// `lspq` and `lsp` must be valid for LPCO elements, `lspidx` for 3 and
-/// `lsppm` for LPCO * LSPPORDER.
-#[unsafe(export_name = "bv32_lspquan")]
-pub unsafe extern "C" fn c_lspquan(
-    lspq: *mut Float,
-    lspidx: *mut i16,
-    lsp: *mut Float,
-    lsppm: *mut Float,
-) {
-    unsafe {
-        let n = LPCO as c_int;
-        lspquan(
-            slice_mut(lspq, n),
-            slice_mut(lspidx, 3),
-            slice(lsp, n),
-            slice_mut(lsppm, n * LSPPORDER as c_int),
-        );
-    }
 }

@@ -16,7 +16,8 @@
 #   make compare    require output byte-identical to the C library's
 #                   (tools/reference.sha256)
 #   make abi        require the shared library to export exactly the C
-#                   library's symbols (exports.txt), and make header-check
+#                   library's public functions (exports.txt), and make
+#                   header-check
 #   make header-check  require the C headers generated from the Rust code
 #                   to equal the hand-written ones (include/), and their
 #                   structs and macros to have the Rust layout and values
@@ -166,15 +167,9 @@ $(OUT)/%/abi_test: $(OUT)/%/libbroadvoice.so $(TESTDIR)/abi_test.c $(GENERATED_H
 $(OUT)/%/abi_test_static: $(OUT)/%/libbroadvoice.a $(TESTDIR)/abi_test.c $(GENERATED_HEADERS)
 	$(CC) $(TEST_CFLAGS) $(TESTDIR)/abi_test.c $(@D)/libbroadvoice.a $(RUST_STATIC_LIBS) -o $@
 
-# Replacing the shared library's tables
-$(OUT)/%/abi_interpose: $(OUT)/%/libbroadvoice.so $(TESTDIR)/abi_interpose.c $(GENERATED_HEADERS)
-	$(CC) $(TEST_CFLAGS) $(TESTDIR)/abi_interpose.c -L$(@D) -lbroadvoice \
-		-Wl,-rpath,$(abspath $(@D)) -ldl -o $@
-
-check-%: $(OUT)/%/abi_test $(OUT)/%/abi_test_static $(OUT)/%/abi_interpose $(OUT)/%/bvtool
+check-%: $(OUT)/%/abi_test $(OUT)/%/abi_test_static $(OUT)/%/bvtool
 	TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/abi_test
 	TEST_DATA_DIR=$(TEST_DATA_DIR) $(OUT)/$*/abi_test_static
-	$(OUT)/$*/abi_interpose
 	BVTOOL=$(OUT)/$*/bvtool TEST_DATA_DIR=$(TEST_DATA_DIR) sh $(TESTDIR)/bvtool_tests.sh
 
 check: check-release
@@ -193,17 +188,17 @@ test: test-release
 compare: $(OUT)/release/bvtool
 	sh tools/compare.sh check $(OUT)/release/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
 
-# The shared library exports exactly the C library's symbols, with the same
-# kind (T code, R read-only data), and has its SONAME
+# The shared library exports exactly the C library's public functions
+# (exports.txt), and has its SONAME
 abi: $(OUT)/release/libbroadvoice.so header-check
 	@grep -v '^#' exports.txt > $(OUT)/abi.expected
 	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '{print $$2, $$3}' | sort -k2 > $(OUT)/abi.rust
 	@if ! cmp -s $(OUT)/abi.expected $(OUT)/abi.rust; then \
-		echo "abi: exported symbols differ (< C library, > Rust):"; diff $(OUT)/abi.expected $(OUT)/abi.rust; exit 1; \
+		echo "abi: exported symbols differ (< exports.txt, > the library):"; diff $(OUT)/abi.expected $(OUT)/abi.rust; exit 1; \
 	fi
 	@readelf -d $(OUT)/release/libbroadvoice.so | grep -q 'SONAME.*\[libbroadvoice\.so\.0\]' || \
 		{ echo "abi: the SONAME is not libbroadvoice.so.0"; exit 1; }
-	@echo "abi: the exports match the C library ($$(wc -l < $(OUT)/abi.rust) symbols), SONAME libbroadvoice.so.0"
+	@echo "abi: the exports are the C library's public functions ($$(wc -l < $(OUT)/abi.rust)), SONAME libbroadvoice.so.0"
 
 # The generated headers against the hand-written ones (include/): the same
 # bytes (the .in templates filled in as the C library's configure did, with

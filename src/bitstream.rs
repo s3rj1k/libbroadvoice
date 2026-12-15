@@ -1,7 +1,6 @@
 //! Ported from the C library's src/bitstream.c: packing fields of up to 32 bits
 //! into bytes, most significant bit first.
 
-use crate::ffi::{slice, slice_mut};
 use core::ffi::c_int;
 
 /// The state of a bit stream being written or read (the C library's
@@ -88,80 +87,6 @@ impl BitstreamState {
             self.pos += 1;
             self.residue = 0;
         }
-    }
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C API has no buffer length: the bytes up to the last one a call
-/// touches, which `s` and `bits` determine
-fn put_len(s: &BitstreamState, bits: c_int) -> c_int {
-    s.pos + (s.residue + bits) / 8
-}
-
-fn get_len(s: &BitstreamState, bits: c_int) -> c_int {
-    s.pos + (bits - s.residue + 7).max(0) / 8
-}
-
-/// The C library's `bitstream_put`.
-///
-/// # Safety
-///
-/// `s` must point to a valid state, and `c` to the buffer, with room
-/// for the field at `s.pos`.
-#[unsafe(export_name = "bitstream_put")]
-pub unsafe extern "C" fn c_bitstream_put(
-    s: *mut BitstreamState,
-    c: *mut u8,
-    value: u32,
-    bits: c_int,
-) {
-    unsafe {
-        let s = &mut *s;
-        s.put(slice_mut(c, put_len(s, bits)), value, bits);
-    }
-}
-
-/// The C library's `bitstream_get`.
-///
-/// # Safety
-///
-/// `s` must point to a valid state, and `c` to the buffer, holding
-/// the field at `s.pos`.
-#[unsafe(export_name = "bitstream_get")]
-pub unsafe extern "C" fn c_bitstream_get(s: *mut BitstreamState, c: *const u8, bits: c_int) -> u32 {
-    unsafe {
-        let s = &mut *s;
-        s.get(slice(c, get_len(s, bits)), bits)
-    }
-}
-
-/// The C library's `bitstream_flush`.
-///
-/// # Safety
-///
-/// `s` must point to a valid state, and `c` to the buffer, with room
-/// for a byte at `s.pos`.
-#[unsafe(export_name = "bitstream_flush")]
-pub unsafe extern "C" fn c_bitstream_flush(s: *mut BitstreamState, c: *mut u8) {
-    unsafe {
-        let s = &mut *s;
-        s.flush(slice_mut(c, s.pos + c_int::from(s.residue > 0)));
-    }
-}
-
-/// The C library's `bitstream_init`.
-///
-/// # Safety
-///
-/// `s` must be null or point to writable memory for a state.
-#[unsafe(export_name = "bitstream_init")]
-pub unsafe extern "C" fn c_bitstream_init(s: *mut BitstreamState) -> *mut BitstreamState {
-    unsafe {
-        if let Some(state) = s.as_mut() {
-            *state = BitstreamState::new();
-        }
-        s
     }
 }
 

@@ -1,14 +1,12 @@
 //! Ported from the C library's src/floating/bv32/bv32lspdec.c: LSP decoding,
 //! and the LSP predictor update of packet loss concealment.
 
-use super::bv32cnst::{LSPPORDER, SVD1, SVD2};
+use super::bv32cnst::{SVD1, SVD2};
 use super::bv32lspquan::{ma_predict, ma_update};
 use super::bv32tables::{bv32_lspecb1, bv32_lspecb21, bv32_lspecb22, bv32_lspmean};
-use crate::ffi::{slice, slice_mut};
 use crate::floating::common::bvcommon::LPCO;
 use crate::floating::common::stblzlsp::stblz_lsp;
 use crate::floating::common::typedef::Float;
-use core::ffi::c_int;
 
 /// Decode the LSP vector `lspq` (LPCO) of the codebook indices `lspidx` (3)
 /// with the MA predictor memory `lsppm` (LPCO * LSPPORDER), which is
@@ -65,45 +63,9 @@ pub fn lspplc(lspq: &[Float], lsppm: &mut [Float]) {
 
 // ---- C ABI -----------------------------------------------------------------
 
-/// The C library's `bv32_lspdec`.
-///
-/// # Safety
-///
-/// `lspq` and `lspq_last` must be valid for LPCO elements, `lspidx` for 3
-/// and `lsppm` for LPCO * LSPPORDER.
-#[unsafe(export_name = "bv32_lspdec")]
-pub unsafe extern "C" fn c_lspdec(
-    lspq: *mut Float,
-    lspidx: *mut i16,
-    lsppm: *mut Float,
-    lspq_last: *mut Float,
-) {
-    unsafe {
-        let n = LPCO as c_int;
-        lspdec(
-            slice_mut(lspq, n),
-            slice(lspidx, 3),
-            slice_mut(lsppm, n * LSPPORDER as c_int),
-            slice(lspq_last, n),
-        );
-    }
-}
-
-/// The C library's `bv32_lspplc`.
-///
-/// # Safety
-///
-/// `lspq` must be valid for LPCO elements, `lsppm` for LPCO * LSPPORDER.
-#[unsafe(export_name = "bv32_lspplc")]
-pub unsafe extern "C" fn c_lspplc(lspq: *mut Float, lsppm: *mut Float) {
-    unsafe {
-        let n = LPCO as c_int;
-        lspplc(slice(lspq, n), slice_mut(lsppm, n * LSPPORDER as c_int));
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::bv32cnst::LSPPORDER;
     use super::super::bv32lspquan::lspquan;
     use super::*;
 

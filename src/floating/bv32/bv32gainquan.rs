@@ -3,7 +3,6 @@
 
 use super::bv32cnst::{GCLB, LGLB, LGPECBSZ, LGPORDER, NGB, NGCB};
 use super::bv32tables::{bv32_idxord, bv32_lgclimit, bv32_lgmean, bv32_lgp, bv32_lgpecb};
-use crate::ffi::slice_mut;
 use crate::floating::common::typedef::Float;
 use crate::math::{fabs, powf};
 use core::ffi::c_int;
@@ -62,32 +61,4 @@ pub fn gainquan(
     lgpm[0] = bv32_lgpecb[gidx];
     // The linear gain
     (gidx, powf(2.0, 0.5 * gainq))
-}
-
-// ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `bv32_gainquan`.
-///
-/// # Safety
-///
-/// `gainq` must be valid for one element, `lgpm` for LGPORDER and
-/// `prevlg` for 2.
-#[unsafe(export_name = "bv32_gainquan")]
-pub unsafe extern "C" fn c_gainquan(
-    gainq: *mut Float,
-    lg: Float,
-    lgpm: *mut Float,
-    prevlg: *mut Float,
-    level: Float,
-) -> c_int {
-    unsafe {
-        let (gidx, g) = gainquan(
-            lg,
-            slice_mut(lgpm, LGPORDER as c_int),
-            slice_mut(prevlg, 2),
-            level,
-        );
-        *gainq = g;
-        gidx as c_int
-    }
 }

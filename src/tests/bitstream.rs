@@ -1,7 +1,7 @@
 //! Ported from the C library's tests/test_bitstream.c: the bit packer
 //! behind both codecs' bitstreams.
 
-use crate::bitstream::{BitstreamState, c_bitstream_init};
+use crate::bitstream::BitstreamState;
 
 fn mask(bits: i32) -> u32 {
     if bits >= 32 {
@@ -9,23 +9,6 @@ fn mask(bits: i32) -> u32 {
     } else {
         (1 << bits) - 1
     }
-}
-
-#[test]
-fn init_null_returns_null() {
-    assert!(unsafe { c_bitstream_init(core::ptr::null_mut()) }.is_null());
-}
-
-#[test]
-fn init_resets_state() {
-    let mut s = BitstreamState {
-        bitstream: 0xDEAD_BEEF,
-        residue: 5,
-        pos: 7,
-    };
-    let p: *mut BitstreamState = &mut s;
-    assert_eq!(unsafe { c_bitstream_init(p) }, p);
-    assert_eq!((s.bitstream, s.residue, s.pos), (0, 0, 0));
 }
 
 #[test]

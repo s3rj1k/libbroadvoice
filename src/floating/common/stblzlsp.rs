@@ -3,8 +3,6 @@
 
 use super::bvcommon::{DLSPMIN, LSPMAX, LSPMIN};
 use super::typedef::Float;
-use crate::ffi::slice_mut;
-use core::ffi::c_int;
 
 /// Put the LSP vector `lsp` in ascending order and impose the basic LSP
 /// properties (range and minimum spacing), to avoid unstable or marginally
@@ -49,18 +47,6 @@ pub fn stblz_lsp(lsp: &mut [Float]) {
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `stblz_lsp`.
-///
-/// # Safety
-///
-/// `lsp` must be valid for `order` elements.
-#[unsafe(export_name = "stblz_lsp")]
-pub unsafe extern "C" fn c_stblz_lsp(lsp: *mut Float, order: c_int) {
-    unsafe {
-        stblz_lsp(slice_mut(lsp, order));
-    }
-}
 
 #[cfg(test)]
 mod tests {

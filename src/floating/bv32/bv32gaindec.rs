@@ -4,7 +4,6 @@
 use super::bv32cnst::{GPO, INVSFRSZ, LGPECBSZ, LGPORDER, MINE, MINLG, NCLGLIM_TRAPPED, TMINLG};
 use super::bv32gainquan::lgclimit_index;
 use super::bv32tables::{bv32_lgclimit, bv32_lgmean, bv32_lgp, bv32_lgpecb, bv32_lgpecb_nh};
-use crate::ffi::slice_mut;
 use crate::floating::common::typedef::Float;
 use crate::math::{fabs, ln, powf};
 
@@ -83,48 +82,6 @@ pub fn gainplc(e: Float, lgeqm: &mut [Float], lgqm: &mut [Float]) {
 }
 
 // ---- C ABI -----------------------------------------------------------------
-
-/// The C library's `bv32_gaindec`.
-///
-/// # Safety
-///
-/// `lgpm` must be valid for LGPORDER elements, `prevlg` for 2, the others
-/// for one; `gidx` a codebook index.
-#[unsafe(export_name = "bv32_gaindec")]
-pub unsafe extern "C" fn c_gaindec(
-    lgq: *mut Float,
-    gidx: i16,
-    lgpm: *mut Float,
-    prevlg: *mut Float,
-    level: Float,
-    nclglim: *mut i16,
-    lctimer: i16,
-) -> Float {
-    unsafe {
-        let (gain, l) = gaindec(
-            gidx as usize,
-            slice_mut(lgpm, LGPORDER as i32),
-            slice_mut(prevlg, 2),
-            level,
-            &mut *nclglim,
-            lctimer,
-        );
-        *lgq = l;
-        gain
-    }
-}
-
-/// The C library's `bv32_gainplc`.
-///
-/// # Safety
-///
-/// `lgeqm` must be valid for GPO elements, `lgqm` for 2.
-#[unsafe(export_name = "bv32_gainplc")]
-pub unsafe extern "C" fn c_gainplc(e: Float, lgeqm: *mut Float, lgqm: *mut Float) {
-    unsafe {
-        gainplc(e, slice_mut(lgeqm, GPO as i32), slice_mut(lgqm, 2));
-    }
-}
 
 #[cfg(test)]
 mod tests {
