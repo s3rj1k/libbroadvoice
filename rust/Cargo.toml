@@ -1,0 +1,24 @@
+[package]
+name = "broadvoice"
+version = "0.1.0"
+description = "BroadVoice 16 and 32 speech codecs, with the C library's C ABI"
+license = "LGPL-2.1-only"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+[lib]
+name = "broadvoice"
+path = "src/lib.rs"
+# libbroadvoice.so and libbroadvoice.a for C programs, and an rlib for Rust
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+debug = true
+
+[profile.dev]
+panic = "abort"
