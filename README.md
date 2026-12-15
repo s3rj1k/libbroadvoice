@@ -1,0 +1,174 @@
+# broadvoice - a library for the BroadVoice 16 and 32 codecs
+
+The BroadVoice 16 speech codec is a 16kbps codec for narrowband (3.5kHz)
+speech. The BroadVoice 32 speech codec is a 32kbps codec for wideband
+(7kHz) speech.
+
+These codecs were developed by Broadcom, and are deployed in some popular
+VoIP phones. Broadcom provided reference source code, under the LGPL 2.1
+licence. Steve Underwood <steveu@coppice.org> turned it into a C library
+with a clean, usable interface, on a range of platforms.
+
+This library is that C library ported to Rust. It builds into a
+`libbroadvoice.so`/`.a` with the same C ABI (the same exported functions,
+tables and struct layouts, the same SONAME `libbroadvoice.so.0`), the same
+headers (`include/`) and `broadvoice.pc`, and its output is
+byte-identical to the C library's; the C library's test suite (`tests/`)
+runs against it. Rust programs can use it through a safe Rust API.
+
+## How it was made
+
+The C library is in the git history (the last commit with it is
+`00df0be`: the C sources in `src/`, the Rust crate in `rust/`). `src/`
+started as the output of [c2rust](https://github.com/immunant/c2rust)
+0.22.1 for every C file of the library (`rust/tools/transpile.sh` there), one Rust
+module per C file: `unsafe` code on raw pointers, with each exported C
+function a `#[no_mangle] pub unsafe extern "C" fn` and each table a
+`#[no_mangle] pub static` under its C name. The changes made to c2rust's
+output:
+
+- `src/lib.rs` is c2rust's crate root without its `src` module wrapper, its
+  nightly feature line (`raw_ref_op`, stable since Rust 1.82) and its
+  toolchain pin: the crate builds with stable Rust.
+- The tables are immutable `static`s (c2rust made them `static mut`), so
+  they are read-only data as in C.
+- The C test suite is kept as it was, with the three internal headers it
+  needs for the tests of internal functions (`tests/internal/`); the
+  manual test programs (`broadvoice_tests`, `bv16_tests`, `bv32_tests`)
+  went with the C build, `bvtool` covers what they did.
+
+Every module except the tables was then rewritten by hand into safe Rust,
+one batch at a time with all the checks below passing after each:
+
+- Each routine is a safe function on slices (`apfilter`, `levinson`,
+  `BitstreamState::put`, `lspquan`, ...), with Rust unit tests, in the
+  module of its C file.
+- The codec states are `#[repr(C)]` types with the C structs' layout
+  (checked against `offsetof()` on the C header in their tests, since C
+  programs can read the fields), and the codec loops are their safe methods:
+  `Bv16EncodeState::encode`, `Bv16DecodeState::decode` and `fillin`, and the
+  same for BV32.
+- Each exported C function is a small `unsafe extern "C"` wrapper under its
+  C name, which turns the C pointers and lengths into slices (`src/ffi.rs`)
+  and calls the safe code. `unsafe` is left only in these wrappers, the
+  slice helpers of `src/ffi.rs` and the two libc `printf` warnings.
+- The states are allocated with libc `malloc` and freed with `free`, as in
+  C, so they mix with C callers and the C suite's allocation fault
+  injection still applies.
+- The arithmetic is the C code's, operation by operation (including its
+  single precision steps), so the output stays byte-identical.
+- The tables are c2rust's output, read-only data; the code reads
+  them directly, and the library still reaches them through the GOT, so a
+  program can replace them (`test_interpose`).
+
+Where C had undefined behaviour, the Rust code is defined:
+
+- `bv16_encode`/`bv32_encode` and `bv16_decode`/`bv32_decode` only process
+  whole frames; for a trailing partial frame C read and wrote beyond the
+  caller's buffers.
+- The decoder states' `bq_last` and `atplc[0]`, which the C `*_decode_init`
+  left as they were, start at zero (concealing a frame before any frame was
+  decoded read them).
+- Out of range float to integer conversions saturate (the gain table
+  index), and an index outside a table stops the program (`panic = "abort"`)
+  instead of reading beyond it.
+
+## Usage
+
+```sh
+make            # build/release/libbroadvoice.{so,a}, build/include/
+make check      # the C test suite against the release build
+make check-debug  # ...against the debug build (overflow checks on)
+make compare    # output must be byte-identical to the C library's
+make abi        # the .so must export exactly the C library's symbols
+make test       # the Rust tests
+make install    # as the C library's (DESTDIR, prefix, libdir, ...)
+make fetch-test-data  # the Broadcom reference vectors (into test-data/)
+```
+
+It needs cargo (Rust 1.82 or later), a C compiler and Criterion.
+`tools/Dockerfile` has them all:
+
+```sh
+docker build -t bv-rust -f tools/Dockerfile tools
+docker run --rm -v "$PWD":/src -w /src bv-rust make check
+```
+
+## Packages
+
+The Debian packages (`debian/`, built by CI with the Dockerfiles in
+`.github/docker`): `debian/rules` runs `make`, `make check test` and
+`make install`. The packages have the same files as with the C library: `libbroadvoice.so.0.0.1` (SONAME
+`libbroadvoice.so.0`) in `libbroadvoice1`; the headers, `broadvoice.pc`
+and the `.so` link in `libbroadvoice-dev`. `broadvoice.h` has the same
+per-architecture defines as the C library's configure wrote (32-bit ARM gets
+`BROADVOICE_USE_FIXED_POINT` and `BROADVOICE_MISALIGNED_ACCESS_FAILS`).
+
+- The toolchain is Debian's: `rustc`/`cargo` on trixie (1.85),
+  `rustc-web`/`cargo-web` on bookworm (its `rustc` is 1.63). The crate
+  has no dependencies, so cargo builds offline.
+- `libbroadvoice1` also depends on `libgcc-s1` (Rust's standard library
+  uses it) and needs glibc 2.34; the library is about 480 KB stripped
+  instead of 100 KB, the part of Rust's standard library it links in.
+
+Building them as CI does (trixie on amd64 here):
+
+```sh
+docker buildx build --platform linux/amd64 \
+    -f .github/docker/debian/trixie/amd64/Dockerfile --output type=local,dest=OUT .
+```
+
+## Rust API
+
+The crate's Rust API is `broadvoice::bv16` and `broadvoice::bv32`, each
+with an `Encoder` and a `Decoder` (a boxed codec state) and the frame
+constants; everything else is internal:
+
+```rust
+use broadvoice::bv16::{Decoder, Encoder, FRAME_LEN};
+
+let mut encoder = Encoder::new();
+let mut decoder = Decoder::new();
+let packet = encoder.encode_frame(&[0i16; FRAME_LEN]); // [u8; FRAME_BYTES]
+let samples = decoder.decode_frame(&packet);           // [i16; FRAME_LEN]
+let concealed = decoder.conceal_frame();               // for a lost packet
+```
+
+`encode`/`decode` take whole streams of frames, and `reset` starts a new
+stream. A Rust program can use the crate as a dependency (an `rlib`); the
+C ABI exports are in the same library but need no `unsafe` from Rust.
+
+## What is checked
+
+- `make test`: the Rust tests. The unit tests of the internal modules
+  (including the state layouts against the C header), the codecs through
+  the Rust API (round trip quality, stream and frame calls agreeing,
+  `reset`, concealment fading out over a long loss, silence), and the
+  Broadcom reference vectors through the Rust API (`tests/vectors.rs`,
+  which skips them with a note when `TEST_DATA_DIR` has none).
+- `make check`: the C library's test suite (`tests/`):
+  `test_broadvoice` (99 Criterion tests: API, behaviour, robustness, the
+  internal functions, the Broadcom reference vectors), `test_interpose`
+  (a C program replacing the exported tables) and `bvtool_tests.sh` (386
+  checks through `bvtool`). The tests link the shared library, `bvtool`
+  the static one.
+- `make compare`: `tools/reference.sha256` holds the SHA-256 of every
+  output of `tools/compare.sh` (482 cases: signals, bitstreams and decoded
+  audio for each codec setting, with and without frame loss, and the
+  reference vectors), recorded with the C library on amd64 and arm64.
+- `make abi`: `exports.txt` lists the 122 symbols the C library's
+  `libbroadvoice.so` exports (72 functions, 50 read-only tables); the Rust
+  library must export exactly these, of the same kind, with the SONAME
+  `libbroadvoice.so.0`.
+
+Rust does not contract floating-point operations or reorder them, and the
+code keeps the C order of every operation, the C value of pi and the C
+fallbacks (old coefficients when Levinson or a2lsp fail), so it computes
+exactly what the C code did.
+
+## Possible next steps
+
+- A smaller library: the stripped `.so` is about 480 KB, most of it the
+  part of Rust's standard library it links in; a `no_std` crate calling
+  libm directly would bring it near the C library's 100 KB and drop the
+  `libgcc-s1` dependency.

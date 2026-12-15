@@ -527,7 +527,7 @@ Test(faults, bv32_lspquan_no_stable_codevector)
 
 /*- Crafted BV32 bitstreams ------------------------------------------------*/
 
-/* Mirrors struct BV32_Bit_Stream in src/floating/bv32/bv32strct.h */
+/* Mirrors the library's BV32 bit stream struct (Bv32BitStream in src/bitpack32.rs) */
 struct BV32_Bit_Stream
 {
     int16_t lspidx[3];
