@@ -1,9 +1,7 @@
-// C ABI: the public API of src/broadvoice/broadvoice.h, plus the internal
-// functions the C test suite calls, with the C library's signatures.
+// C ABI: internal shared routines the C library also exported, with its
+// signatures (src/floating/common/bvcommon.h, src/bitstream.h). Not in the
+// public header.
 module broadvoice;
-
-// C ABI for the shared routines the C test suite calls directly, with the
-// C library's signatures (see src/floating/common/bvcommon.h, src/bitstream.h).
 
 fn void c_apfilter(Float* a, int m, Float* x, Float* y, int lg, Float* mem, short update) @export("apfilter")
 {

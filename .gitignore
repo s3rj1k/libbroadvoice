@@ -2,7 +2,4 @@
 \#*
 /test-data/broadcom/
 /test-data/local/
-/coverage/
-*.gcda
-*.gcno
 /c3/build/

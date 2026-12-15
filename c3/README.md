@@ -2,8 +2,8 @@
 
 The BroadVoice 16/32 codec library, written in [C3](https://c3-lang.org).
 It was ported from the original C library, which it replaces: it exports the
-same public C API and ABI, uses the same struct layouts and the same public
-headers (`src/broadvoice.h.in`, `src/broadvoice/`), and produces
+same public C API and ABI, uses the same struct layouts, installs the same
+C headers (now generated from the C3 sources), and produces
 byte-identical output. C programs build and link against it as before.
 
 Supported: 64-bit Linux (amd64, arm64). c3c has no 32-bit ARM target.
@@ -37,7 +37,8 @@ make -C c3 abi          # the .so must export exactly exports.txt, and the
 `libbroadvoice.so.0.0.1` with the SONAME `libbroadvoice.so.0` and its
 symlinks, `libbroadvoice.a`, the public headers and `broadvoice.pc`.
 `broadvoice.h` is generated from `src/broadvoice.h.in` as `configure` did
-on 64-bit Linux, and `broadvoice/version.h` takes its date from
+on 64-bit Linux, the API and state struct headers from the C3 sources (see
+"C headers"), and `broadvoice/version.h` takes its date from
 `SOURCE_DATE_EPOCH` when set. The version numbers are set in the Makefile.
 
 The Debian packages (`debian/`) build with this Makefile; the Dockerfiles in
@@ -79,21 +80,67 @@ The library is written as C3, and a thin C layer on top keeps the C ABI:
   library is linked with a version script made from it, so it exports
   nothing else; `make abi` checks that.
 
-The C headers stay hand-written: the public header keeps the state structs
-opaque and declares only the public API, while the header c3c generates
-lists every export with its struct contents. `make abi` checks both against
-the header c3c generates:
+## C headers
 
-- `tools/header_check.c` includes it and the public header, so the compiler
-  rejects any public function whose types differ from the C3 export
-  (`const` is stripped from the public header first: C3 has no const
-  pointees).
-- `tools/layout_check.py` asserts that the state structs of the installed
-  private header (`broadvoice/private/broadvoice.h`, which C callers use to
-  allocate the state) have the C3 sizes and field offsets.
+`tools/gen_headers.c3` writes the C headers from the C3 declarations, using
+compile-time reflection, so they cannot drift from the library. It is built
+with the library sources by `make headers` and writes
+`build/include/broadvoice/broadvoice.h` (the public API, with the state
+structs opaque) and `build/include/broadvoice/private/broadvoice.h` (the
+state structs, for C callers that allocate them). The prototypes come from
+the C3 functions' signatures and `@export` names, the structs from their
+members, sizes and offsets. Only the lists of functions, structs and macros
+to declare are written in the generator.
 
-`*/layout.c3` holds the same layout as compile-time checks in C3; it was
-generated from the C headers when the C library existed.
+What C3 does not express is given by `@tag` attributes on the declarations,
+which change no code:
+
+| On        | Tag                          | Gives                                   |
+|-----------|------------------------------|-----------------------------------------|
+| struct    | `c_struct`, `c_typedef`      | C struct tag and typedef name           |
+| member    | `c_name`                     | C name, if not the C3 one (`e` is `E`)  |
+| member    | `c_len`                      | array length as macros (`LPCO*BV16_LSPPORDER`) |
+| function  | `c_doc`                      | doc comment                             |
+| function  | `c_returns_owned`, `c_returns_nullable` | `BV_OWNED`, `BV_NULLABLE` on the result |
+| parameter | `c_const`                    | `const` pointee                         |
+| parameter | `c_owned`, `c_nullable`, `c_counted_by` | `BV_OWNED`, `BV_NULLABLE`, `BV_COUNTED_BY(n)` |
+
+For example, in `src/bv16/capi.c3`:
+
+```c3
+fn int bv16_encode(Encoder* s,
+                   char* out @tag("c_counted_by", "len/4"),
+                   short* amp @tag("c_const", true) @tag("c_counted_by", "len"),
+                   int len) @export("bv16_encode")
+```
+
+becomes
+
+```c
+BV_DECLARE(int) bv16_encode(bv16_encode_state_t *s,
+                            uint8_t *BV_COUNTED_BY(len/4) out,
+                            const int16_t *BV_COUNTED_BY(len) amp,
+                            int len);
+```
+
+`src/broadvoice.h.in` (the umbrella header), `src/broadvoice/bounds.h` (the
+annotation macros) and `src/broadvoice/version.h.in` hold no declarations
+and stay as files.
+
+`make abi` checks the generated headers:
+
+- `tools/header_check.c` includes the public header and the header c3c
+  itself generates for the library, so the compiler rejects any public
+  function whose types differ from the C3 export (`const` is stripped first:
+  C3 has no const pointees). The public header must declare exactly the
+  public API of `exports.txt`.
+- `gen_headers check` writes `_Static_assert`s that the C compiler lays out
+  the private header's structs with the C3 sizes and offsets, and that each
+  `c_len` expression equals the array's length, so a wrong tag fails.
+
+`*/layout.c3` holds the original C library's layout as compile-time checks
+in C3 (generated from its headers when it existed), so a struct change that
+would break C callers fails to compile.
 
 ## Tests
 

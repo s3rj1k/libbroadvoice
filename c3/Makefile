@@ -17,7 +17,7 @@
 #   make tools      build the C3 tools: bvtool and the manual CLIs
 #   make compare    require output byte-identical to tools/reference.sha256
 #   make abi        require the shared library to export exactly exports.txt,
-#                   and the public C header to match the C3 library
+#                   and the generated C headers to match the C3 library
 #   make fetch-test-data  download the Broadcom reference vectors
 #
 
@@ -51,7 +51,9 @@ SAFE = -O1 --safe=yes
 # ../src (the rest of the public headers)
 TEST_CFLAGS = -O2 -std=c99 -Wall -Wextra -Werror -I$(OUT)/include -I$(SRCDIR)/src
 TEST_DATA_DIR ?= $(abspath $(SRCDIR))/test-data/broadcom/floating
-GENERATED_HEADERS = $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h
+GENERATED_HEADERS = $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h \
+                    $(OUT)/include/broadvoice/broadvoice.h \
+                    $(OUT)/include/broadvoice/private/broadvoice.h
 
 # The C3 tests and tools use the C3 standard library
 TOOL_FLAGS = --header-output $(OUT)/headers --fp-math=strict
@@ -123,9 +125,21 @@ $(OUT)/include/broadvoice/version.h: $(SRCDIR)/src/broadvoice/version.h.in
 	sed -e "s/\$$BROADVOICE_RELEASE_DATE/$$(date -u -d "$${when:-now}" +%Y%m%d)/" \
 	    -e "s/\$$BROADVOICE_RELEASE_TIME/$$(date -u -d "$${when:-now}" +%H%M%S)/" $< > $@
 
-headers: $(GENERATED_HEADERS)
+# The API and state struct headers, written by tools/gen_headers.c3 from the
+# C3 declarations and their @tag("c_...") attributes
+$(OUT)/gen/gen_headers: tools/gen_headers.c3 $(SOURCES) | check-c3c
+	@mkdir -p $(@D)
+	$(C3C) compile --header-output $(OUT)/headers --fp-math=strict $< $(SOURCES) -o $@
 
-PUBLIC_HEADERS = broadvoice/bounds.h broadvoice/broadvoice.h broadvoice/private/broadvoice.h
+$(OUT)/include/broadvoice/broadvoice.h: $(OUT)/gen/gen_headers
+	@mkdir -p $(@D)
+	$< public > $@.tmp && mv $@.tmp $@
+
+$(OUT)/include/broadvoice/private/broadvoice.h: $(OUT)/gen/gen_headers
+	@mkdir -p $(@D)
+	$< private > $@.tmp && mv $@.tmp $@
+
+headers: $(GENERATED_HEADERS)
 
 install: lib headers
 	install -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)/broadvoice/private
@@ -134,8 +148,9 @@ install: lib headers
 	ln -sf libbroadvoice.so.$(SO_VERSION) $(DESTDIR)$(LIBDIR)/libbroadvoice.so.$(SO_MAJOR)
 	ln -sf libbroadvoice.so.$(SO_VERSION) $(DESTDIR)$(LIBDIR)/libbroadvoice.so
 	install -m 644 $(OUT)/include/broadvoice.h $(DESTDIR)$(INCLUDEDIR)/
-	install -m 644 $(OUT)/include/broadvoice/version.h $(DESTDIR)$(INCLUDEDIR)/broadvoice/
-	for h in $(PUBLIC_HEADERS); do install -m 644 $(SRCDIR)/src/$$h $(DESTDIR)$(INCLUDEDIR)/$$h || exit 1; done
+	install -m 644 $(OUT)/include/broadvoice/version.h $(OUT)/include/broadvoice/broadvoice.h \
+		$(SRCDIR)/src/broadvoice/bounds.h $(DESTDIR)$(INCLUDEDIR)/broadvoice/
+	install -m 644 $(OUT)/include/broadvoice/private/broadvoice.h $(DESTDIR)$(INCLUDEDIR)/broadvoice/private/
 	sed -e 's|@prefix@|$(PREFIX)|' -e 's|@exec_prefix@|$${prefix}|' \
 	    -e 's|@libdir@|$(LIBDIR)|' -e 's|@includedir@|$(INCLUDEDIR)|' \
 	    -e 's|@VERSION@|$(VERSION)|' $(SRCDIR)/broadvoice.pc.in > $(DESTDIR)$(LIBDIR)/pkgconfig/broadvoice.pc
@@ -199,10 +214,11 @@ check: check-release
 compare: $(OUT)/release/c3/bvtool
 	sh tools/compare.sh check $(OUT)/release/c3/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
 
-# The public C header against the header c3c generates for the library:
-# tools/header_check.c includes both, so a public function whose types
-# differ from the C3 export does not compile.
-PUBLIC_HEADER = $(SRCDIR)/src/broadvoice/broadvoice.h
+# The generated public header against the header c3c itself generates for
+# the library: tools/header_check.c includes both, so a public function
+# whose types differ from the C3 export does not compile. The public header
+# declares exactly the public API of exports.txt.
+PUBLIC_HEADER = $(OUT)/include/broadvoice/broadvoice.h
 
 $(OUT)/hcheck/generated.h: $(SOURCES) | check-c3c
 	@mkdir -p $(@D)
@@ -214,22 +230,24 @@ header-check: $(OUT)/hcheck/generated.h tools/header_check.c $(PUBLIC_HEADER)
 	@sed 's/\bconst //g' $(PUBLIC_HEADER) > $(OUT)/hcheck/public.h
 	$(CC) -std=c11 -Wall -Werror -fsyntax-only -I$(OUT)/hcheck -I$(SRCDIR)/src tools/header_check.c
 	@grep -oE '\b(bv16|bv32)_[a-z_]+\(' $(PUBLIC_HEADER) | tr -d '(' | sort -u > $(OUT)/hcheck/public.names
-	@missing=$$(grep -v '^#' exports.txt | sort | comm -23 $(OUT)/hcheck/public.names -); if [ -n "$$missing" ]; then \
-		echo "header-check: declared in the public header, not in exports.txt: $$missing"; exit 1; \
+	@awk '/^# Public API/ { p = 1; next } /^#/ { p = 0 } p' exports.txt | sort > $(OUT)/hcheck/exports.names
+	@if ! cmp -s $(OUT)/hcheck/exports.names $(OUT)/hcheck/public.names; then \
+		echo "header-check: public API differs (< exports.txt, > public header):"; \
+		diff $(OUT)/hcheck/exports.names $(OUT)/hcheck/public.names; exit 1; \
 	fi
 	@echo "header-check: the public header matches the C3 library ($$(wc -l < $(OUT)/hcheck/public.names) functions)"
 
-# The state structs of the installed private header have the C3 layout
-PRIVATE_HEADER = $(SRCDIR)/src/broadvoice/private/broadvoice.h
-
-layout-check: $(OUT)/hcheck/generated.h tools/layout_check.py $(PRIVATE_HEADER) $(GENERATED_HEADERS)
-	python3 tools/layout_check.py $(OUT)/hcheck/generated.h $(PRIVATE_HEADER) > $(OUT)/hcheck/layout_check.c
-	$(CC) -std=c11 -Wall -Werror -fsyntax-only -I$(OUT)/hcheck -I$(OUT)/include -I$(SRCDIR)/src $(OUT)/hcheck/layout_check.c
-	@echo "layout-check: the private header's state structs have the C3 layout ($$(grep -c '^SAME' $(OUT)/hcheck/layout_check.c) fields)"
+# The C compiler lays out the generated private header's structs as C3 does,
+# and each c_len macro expression is the array's length
+layout-check: $(OUT)/gen/gen_headers $(GENERATED_HEADERS)
+	@mkdir -p $(OUT)/hcheck
+	$< check > $(OUT)/hcheck/layout_check.c
+	$(CC) -std=c11 -Wall -Werror -fsyntax-only -I$(OUT)/include -I$(SRCDIR)/src $(OUT)/hcheck/layout_check.c
+	@echo "layout-check: the private header's structs have the C3 layout ($$(grep -c 'offsetof' $(OUT)/hcheck/layout_check.c) fields)"
 
 # Exactly the names in exports.txt (those of the original C library) are
-# exported, the public header matches them, and the private header the
-# struct layouts.
+# exported, the public header declares the public ones with the C3 types,
+# and the private header has the struct layouts.
 abi: $(OUT)/release/libbroadvoice.so header-check layout-check
 	@grep -v '^#' exports.txt | sort > $(OUT)/abi.expected
 	@nm -D --defined-only $(OUT)/release/libbroadvoice.so | awk '{print $$3}' | grep -v '^_' | sort > $(OUT)/abi.c3

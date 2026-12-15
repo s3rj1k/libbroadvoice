@@ -1,7 +1,7 @@
 // Generated from the C headers of the original C library (by a script
-// removed with it). layout_check.py checks the installed private header.
-// The C3 structs must keep the exact C layout, because C callers
-// allocate and pass them (see broadvoice/private/broadvoice.h).
+// removed with it): the original C layout, frozen. tools/gen_headers.c3
+// writes the private header from the structs; these checks keep C callers,
+// which allocate and pass them, working if a struct changes by mistake.
 module broadvoice::bv32;
 
 $assert(Encoder::size == 11384);

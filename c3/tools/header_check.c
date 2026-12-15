@@ -3,12 +3,12 @@
  *
  * header_check.c - the public C header must agree with the C3 library
  *
- * Compiled, not run, by "make abi". It includes the header c3c generates
- * for the C3 library (generated.h) and then the public header
- * (src/broadvoice/broadvoice.h, copied to public.h without "const": C3 has
- * no const pointees). Any public function whose parameter or return types
- * differ from the C3 export is a conflicting declaration, and the compiler
- * rejects it.
+ * Compiled, not run, by "make abi". It includes the header c3c itself
+ * generates for the C3 library (generated.h) and then the public header
+ * that tools/gen_headers.c3 generates (copied to public.h without "const":
+ * C3 has no const pointees). Any public function whose parameter or return
+ * types differ from the C3 export is a conflicting declaration, and the
+ * compiler rejects it: an independent check of gen_headers' type mapping.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License version 2.1,
