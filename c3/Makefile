@@ -10,11 +10,13 @@
 #    configured (out-of-tree) build.
 #  - the C3 tests and tools in test/, built with the library sources.
 #
-#   make            build the release libraries (build/)
+#   make            build the release libraries and headers (build/)
+#   make install    install them (PREFIX, LIBDIR, INCLUDEDIR, DESTDIR)
 #   make check      run both test suites against the release build
 #   make check-safe run them against the safe build (runtime bounds checks)
 #   make tools      build the C3 tools: bvtool and the manual CLIs
-#   make compare    require byte-identical output from the C and C3 libraries
+#   make compare    require output byte-identical to tools/reference.sha256
+#   make reference  re-record tools/reference.sha256 with the C library
 #   make abi        require the shared library to export exactly exports.txt,
 #                   and the public C header to match the C3 library
 #   make layout     regenerate src/*/layout.c3 from the C headers
@@ -29,6 +31,17 @@ TESTDIR = $(SRCDIR)/tests
 OUT = build
 
 SOURCES := $(sort $(shell find src -name '*.c3'))
+
+# Release version, and the shared library version: libbroadvoice.so.0.0.1
+# with the SONAME libbroadvoice.so.0, as the C library's libtool
+# -version-info 0:1:0. Change SO_MAJOR only for an incompatible ABI.
+VERSION = 0.1.0
+SO_MAJOR = 0
+SO_VERSION = $(SO_MAJOR).0.1
+
+PREFIX ?= /usr/local
+LIBDIR ?= $(PREFIX)/lib
+INCLUDEDIR ?= $(PREFIX)/include
 
 # No C3 standard library: the code only calls libc and libm.
 # (c3c 0.8.7 still writes a header for some library types: keep it in build/)
@@ -57,7 +70,7 @@ C3_TOOLS = bvtool broadvoice_tests bv16_tests bv32_tests
 # Optimization and checks of a build variant (release or safe)
 variant = $(if $(filter safe,$(1)),$(SAFE),$(RELEASE))
 
-all: lib
+all: lib headers
 
 # --------------------------------------------------------------------------
 # Libraries
@@ -80,11 +93,13 @@ $(OUT)/exports.map: exports.txt
 	@mkdir -p $(@D)
 	{ echo '{ global:'; grep -v '^#' $< | sed 's/.*/  &;/'; echo '  local: *;'; echo '};'; } > $@
 
-SOFLAGS = --reloc=PIC -l m -z --version-script=$(OUT)/exports.map
+SOFLAGS = --reloc=PIC -l m -z --version-script=$(OUT)/exports.map \
+          -z -soname=libbroadvoice.so.$(SO_MAJOR)
 
 $(OUT)/release/libbroadvoice.so: $(SOURCES) $(OUT)/exports.map | check-c3c
 	@mkdir -p $(@D)
 	$(C3C) dynamic-lib $(C3FLAGS) $(RELEASE) $(SOFLAGS) $(SOURCES) -o $(basename $@)
+	ln -sf $(@F) $(@D)/libbroadvoice.so.$(SO_MAJOR)
 
 $(OUT)/safe/libbroadvoice.a: $(SOURCES) | check-c3c
 	@mkdir -p $(@D)
@@ -93,6 +108,45 @@ $(OUT)/safe/libbroadvoice.a: $(SOURCES) | check-c3c
 $(OUT)/safe/libbroadvoice.so: $(SOURCES) $(OUT)/exports.map | check-c3c
 	@mkdir -p $(@D)
 	$(C3C) dynamic-lib $(C3FLAGS) $(SAFE) $(SOFLAGS) $(SOURCES) -o $(basename $@)
+	ln -sf $(@F) $(@D)/libbroadvoice.so.$(SO_MAJOR)
+
+# --------------------------------------------------------------------------
+# Public headers (build/include/) and installation
+# --------------------------------------------------------------------------
+
+# src/broadvoice.h.in as configure fills it in on 64-bit Linux
+$(OUT)/include/broadvoice.h: $(SRCDIR)/src/broadvoice.h.in
+	@mkdir -p $(@D)
+	sed -e 's/@BROADVOICE_USE_FIXED_POINT@/#undef BROADVOICE_USE_FIXED_POINT/' \
+	    -e 's/@BROADVOICE_MISALIGNED_ACCESS_FAILS@/#undef BROADVOICE_MISALIGNED_ACCESS_FAILS/' \
+	    -e 's/@BROADVOICE_USE_EXPORT_CAPABILITY@/#define BROADVOICE_USE_EXPORT_CAPABILITY 1/' \
+	    -e 's/@INSERT_INTTYPES_HEADER@/#include <inttypes.h>/' \
+	    -e 's/@INSERT_MATH_HEADER@/#include <math.h>/' $< > $@
+
+# The release date and time: from SOURCE_DATE_EPOCH if set (reproducible
+# builds), else now
+$(OUT)/include/broadvoice/version.h: $(SRCDIR)/src/broadvoice/version.h.in
+	@mkdir -p $(@D)
+	when=$${SOURCE_DATE_EPOCH:+@$$SOURCE_DATE_EPOCH}; \
+	sed -e "s/\$$BROADVOICE_RELEASE_DATE/$$(date -u -d "$${when:-now}" +%Y%m%d)/" \
+	    -e "s/\$$BROADVOICE_RELEASE_TIME/$$(date -u -d "$${when:-now}" +%H%M%S)/" $< > $@
+
+headers: $(OUT)/include/broadvoice.h $(OUT)/include/broadvoice/version.h
+
+PUBLIC_HEADERS = broadvoice/bounds.h broadvoice/broadvoice.h broadvoice/private/broadvoice.h
+
+install: lib headers
+	install -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)/broadvoice/private
+	install -m 644 $(OUT)/release/libbroadvoice.a $(DESTDIR)$(LIBDIR)/
+	install -m 755 $(OUT)/release/libbroadvoice.so $(DESTDIR)$(LIBDIR)/libbroadvoice.so.$(SO_VERSION)
+	ln -sf libbroadvoice.so.$(SO_VERSION) $(DESTDIR)$(LIBDIR)/libbroadvoice.so.$(SO_MAJOR)
+	ln -sf libbroadvoice.so.$(SO_VERSION) $(DESTDIR)$(LIBDIR)/libbroadvoice.so
+	install -m 644 $(OUT)/include/broadvoice.h $(DESTDIR)$(INCLUDEDIR)/
+	install -m 644 $(OUT)/include/broadvoice/version.h $(DESTDIR)$(INCLUDEDIR)/broadvoice/
+	for h in $(PUBLIC_HEADERS); do install -m 644 $(SRCDIR)/src/$$h $(DESTDIR)$(INCLUDEDIR)/$$h || exit 1; done
+	sed -e 's|@prefix@|$(PREFIX)|' -e 's|@exec_prefix@|$${prefix}|' \
+	    -e 's|@libdir@|$(LIBDIR)|' -e 's|@includedir@|$(INCLUDEDIR)|' \
+	    -e 's|@VERSION@|$(VERSION)|' $(SRCDIR)/broadvoice.pc.in > $(DESTDIR)$(LIBDIR)/pkgconfig/broadvoice.pc
 
 # --------------------------------------------------------------------------
 # The C test suite, linked against a C3 build (VARIANT = release or safe)
@@ -162,11 +216,15 @@ $(OUT)/c/bvtool: $(C_LIB_STATIC) $(BVTOOL_SOURCES)
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) $(BVTOOL_SOURCES) $(C_LIB_STATIC) -lm -o $@
 
-# The C bvtool on the C library against: the C bvtool on the C3 library,
-# then the C3 bvtool
-compare: $(OUT)/c/bvtool $(OUT)/release/bvtool $(OUT)/release/c3/bvtool
-	sh tools/compare.sh $(OUT)/c/bvtool $(OUT)/release/bvtool $(TEST_DATA_DIR)
-	sh tools/compare.sh $(OUT)/c/bvtool $(OUT)/release/c3/bvtool $(TEST_DATA_DIR)
+# tools/reference.sha256 holds the hashes of the C library's output for every
+# case of tools/compare.sh (the same on amd64 and arm64). Both the C bvtool
+# on the C3 library and the C3 bvtool must reproduce it.
+compare: $(OUT)/release/bvtool $(OUT)/release/c3/bvtool
+	sh tools/compare.sh check $(OUT)/release/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
+	sh tools/compare.sh check $(OUT)/release/c3/bvtool tools/reference.sha256 $(TEST_DATA_DIR)
+
+reference: $(OUT)/c/bvtool
+	sh tools/compare.sh record $(OUT)/c/bvtool $(TEST_DATA_DIR) > tools/reference.sha256
 
 # The public C header against the header c3c generates for the library:
 # tools/header_check.c includes both, so a public function whose types
@@ -210,5 +268,5 @@ clean:
 
 # check-release and check-safe come from the check-% pattern rule, which make
 # does not apply to .PHONY targets.
-.PHONY: all lib lib-safe tools check compare abi header-check layout clean check-c3c
+.PHONY: all lib lib-safe headers install tools check compare reference abi header-check layout clean check-c3c
 .SECONDARY:

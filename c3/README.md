@@ -21,17 +21,26 @@ build. This directory builds the C3 library separately.
 ## Usage
 
 ```sh
-make -C c3              # build/release/libbroadvoice.{a,so}
+make -C c3              # build/release/libbroadvoice.{a,so}, build/include/
+make -C c3 install      # PREFIX=/usr/local; also LIBDIR, INCLUDEDIR, DESTDIR
 make -C c3 check        # C and C3 test suites against the C3 release build
 make -C c3 check-safe   # ...against the safe build (bounds checks on)
 make -C c3 tools        # build/release/c3/: bvtool and the manual CLIs
-make -C c3 compare      # C and C3 libraries must give identical output
+make -C c3 compare      # output must match the C library's (reference.sha256)
 make -C c3 abi          # the .so must export exactly exports.txt, and the
                         # public C header must match the C3 library
 ```
 
 `BUILDDIR=/path` points at an out-of-tree configured build (default: `..`).
-`compare` and `abi` also need the C library built there (`make` at the top).
+`abi` and `make reference` also need the C library built there (`make` at
+the top).
+
+`make install` installs the same files as the C library's `make install`:
+`libbroadvoice.so.0.0.1` with the SONAME `libbroadvoice.so.0` and its
+symlinks, `libbroadvoice.a`, the public headers and `broadvoice.pc`.
+`broadvoice.h` is generated from `src/broadvoice.h.in` as `configure` does
+on 64-bit Linux, and `broadvoice/version.h` takes its date from
+`SOURCE_DATE_EPOCH` when set.
 
 ## Layout
 
@@ -84,7 +93,7 @@ directly instead of interposing a shared library. The vector tests read
 they are skipped if the vectors are missing.
 
 The C3 `bvtool` takes the same options and writes the same files as the C
-one, and `make compare` checks it against the C `bvtool` too.
+one, and `make compare` checks it against the C library's output too.
 `broadvoice_tests` reports the time spent in the codec in nanoseconds
 (the C version counts TSC cycles).
 
@@ -117,7 +126,11 @@ offsets, since C callers allocate and pass these structs.
 ## Exactness
 
 Output is byte-identical to the C library (`make compare`, and the Broadcom
-vectors in `make check`). To keep it so, the arithmetic of the C code is kept:
+vectors in `make check`). `tools/reference.sha256` holds the SHA-256 of
+every output file of `tools/compare.sh` from the C library: the generated
+signals, the bitstreams and the decoded audio of each codec setting, with
+and without frame loss, and of the reference vectors. The C library gives
+the same hashes on amd64 and arm64; `make reference` re-records them. To keep it so, the arithmetic of the C code is kept:
 the same operations in the same order, `double` (`Float`) throughout with the
 few single-precision steps of the C code, strict IEEE math
 (`--fp-math=strict`), and libm rather than C3's math module.
