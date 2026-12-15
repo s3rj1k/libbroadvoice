@@ -13,6 +13,8 @@
 #![allow(unused_assignments)]
 #![allow(unused_mut)]
 
+mod ffi;
+
 pub mod bitpack16;
 pub mod bitpack32;
 pub mod bitstream;
@@ -57,11 +59,13 @@ pub mod floating {
         pub mod allpole;
         pub mod allzero;
         pub mod autocor;
+        pub mod bvcommon;
         pub mod cmtables;
         pub mod levdur;
         pub mod lsp2a;
         pub mod stblchck;
         pub mod stblzlsp;
+        pub mod typedef;
         pub mod utility;
     } // mod common
 } // mod floating

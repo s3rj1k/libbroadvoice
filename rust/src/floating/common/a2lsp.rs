@@ -1,145 +1,147 @@
+//! Ported from src/floating/common/a2lsp.c: LPC to LSP conversion.
+
+use super::bvcommon::{LPCO, NGRD};
+use super::cmtables::grid;
+use super::typedef::Float;
+use crate::ffi::{slice, slice_mut};
+use core::ffi::{c_char, c_int};
+
+/// The C library's value of pi (not f64::consts::PI: the results depend on it)
+#[allow(clippy::approx_constant)]
+const PI: f64 = 3.14159265358979;
+const NAB: usize = (LPCO >> 1) + 1;
+/// Number of bisections
+const NBIS: usize = 4;
+
 extern "C" {
-    fn printf(__format: *const ::core::ffi::c_char, ...) -> ::core::ffi::c_int;
-    fn acos(__x: ::core::ffi::c_double) -> ::core::ffi::c_double;
-    static grid: [Float; 60];
+    fn printf(format: *const c_char, ...) -> c_int;
 }
-pub type Float = ::core::ffi::c_double;
-pub const LPCO: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const Ngrd: ::core::ffi::c_int = 60 as ::core::ffi::c_int;
-pub const PI: ::core::ffi::c_double = 3.14159265358979f64;
-pub const NAB: ::core::ffi::c_int = (LPCO >> 1 as ::core::ffi::c_int) + 1 as ::core::ffi::c_int;
-pub const NBIS: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
-#[no_mangle]
-pub unsafe extern "C" fn a2lsp(mut pc: *mut Float, mut lsp: *mut Float, mut old_lsp: *mut Float) {
-    let mut fa: [Float; 5] = [0.; 5];
-    let mut fb: [Float; 5] = [0.; 5];
-    let mut tt: [Float; 10] = [0.; 10];
-    let ta: *mut Float = &raw mut tt as *mut Float;
-    let tb: *mut Float = (&raw mut tt as *mut Float).offset(NAB as isize);
-    let mut t: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut xlow: Float = 0.;
-    let mut xmid: Float = 0.;
-    let mut xhigh: Float = 0.;
-    let mut ylow: Float = 0.;
-    let mut ymid: Float = 0.;
-    let mut yhigh: Float = 0.;
-    let mut xroot: Float = 0.;
-    let mut dx: Float = 0.;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut j: ::core::ffi::c_int = 0;
-    let mut nf: ::core::ffi::c_int = 0;
-    let mut nd2: ::core::ffi::c_int = 0;
-    let mut nab: ::core::ffi::c_int = (LPCO >> 1 as ::core::ffi::c_int) + 1 as ::core::ffi::c_int;
-    let mut ngrd: ::core::ffi::c_int = 0;
-    fa[0 as ::core::ffi::c_int as usize] = 1.0f64 as Float;
-    fb[0 as ::core::ffi::c_int as usize] = fa[0 as ::core::ffi::c_int as usize];
-    i = 1 as ::core::ffi::c_int;
-    j = LPCO;
-    while i <= LPCO / 2 as ::core::ffi::c_int {
-        fa[i as usize] = *pc.offset(i as isize) + *pc.offset(j as isize)
-            - fa[(i - 1 as ::core::ffi::c_int) as usize];
-        fb[i as usize] = *pc.offset(i as isize) - *pc.offset(j as isize)
-            + fb[(i - 1 as ::core::ffi::c_int) as usize];
-        i += 1;
+
+/// The line spectral pairs `lsp` (LPCO, ascending, each in 0..1 as a
+/// fraction of pi) of the predictor coefficients `pc` (LPCO + 1, pc[0] = 1,
+/// which must give a minimum phase prediction error filter).
+///
+/// The polynomials of the prediction error filter are expressed as series
+/// of Chebyshev polynomials, whose roots are searched on the grid
+/// `cmtables::grid`, by bisection and linear interpolation; the roots of
+/// the two polynomials interlace. If not all LPCO roots are found, `lsp` is
+/// set to `old_lsp` (the LSPs of the previous frame) and a warning is
+/// printed, as the C library did; otherwise `old_lsp` is set to `lsp`.
+pub fn a2lsp(pc: &[Float], lsp: &mut [Float], old_lsp: &mut [Float]) {
+    let mut fa = [0.0; NAB];
+    let mut fb = [0.0; NAB];
+    fa[0] = 1.0;
+    fb[0] = 1.0;
+    let mut j = LPCO;
+    for i in 1..=LPCO / 2 {
+        fa[i] = pc[i] + pc[j] - fa[i - 1];
+        fb[i] = pc[i] - pc[j] + fb[i - 1];
         j -= 1;
     }
-    nd2 = LPCO / 2 as ::core::ffi::c_int;
-    *ta.offset(0 as ::core::ffi::c_int as isize) = fa[(nab - 1 as ::core::ffi::c_int) as usize];
-    *tb.offset(0 as ::core::ffi::c_int as isize) = fb[(nab - 1 as ::core::ffi::c_int) as usize];
-    i = 1 as ::core::ffi::c_int;
-    j = nab - 2 as ::core::ffi::c_int;
-    while i < nab {
-        *ta.offset(i as isize) = 2.0f64 * fa[j as usize];
-        *tb.offset(i as isize) = 2.0f64 * fb[j as usize];
-        i += 1;
-        j -= 1;
+    let nd2 = LPCO / 2;
+
+    // The series in Chebyshev polynomials T(n, x) of Ga(D) and Gb(D):
+    // ta[0] = fa[Nc - 1], ta[n] = 2 fa[Nc - 1 - n], and the same for tb
+    let mut ta = [0.0; NAB];
+    let mut tb = [0.0; NAB];
+    ta[0] = fa[NAB - 1];
+    tb[0] = fb[NAB - 1];
+    for i in 1..NAB {
+        let j = NAB - 1 - i;
+        ta[i] = 2.0 * fa[j];
+        tb[i] = 2.0 * fb[j];
     }
-    nf = 0 as ::core::ffi::c_int;
-    t = ta;
-    xroot = 2.0f64 as Float;
-    ngrd = 0 as ::core::ffi::c_int;
-    xlow = grid[0 as ::core::ffi::c_int as usize];
-    ylow = FNevChebP(xlow, t, nd2);
-    while ngrd < Ngrd - 1 as ::core::ffi::c_int && nf < LPCO {
+
+    // Sample the polynomials on the grid for sign changes, alternating
+    // between ta and tb since their roots interlace
+    let mut nf = 0;
+    let mut on_tb = false;
+    let mut t: &[Float] = &ta;
+    let mut xroot = 2.0;
+    let mut ngrd = 0;
+    let mut xlow = grid[0];
+    let mut ylow = ev_cheb(xlow, t, nd2);
+    while ngrd < NGRD - 1 && nf < LPCO {
+        // New trial point
         ngrd += 1;
-        xhigh = xlow;
-        yhigh = ylow;
-        xlow = grid[ngrd as usize];
-        ylow = FNevChebP(xlow, t, nd2);
-        if ylow * yhigh <= 0.0f64 {
-            dx = xhigh - xlow;
-            i = 1 as ::core::ffi::c_int;
-            while i <= NBIS {
-                dx = 0.5f64 * dx;
-                xmid = xlow + dx;
-                ymid = FNevChebP(xmid, t, nd2);
-                if ylow * ymid <= 0.0f64 {
+        let xhigh = xlow;
+        let mut yhigh = ylow;
+        xlow = grid[ngrd];
+        ylow = ev_cheb(xlow, t, nd2);
+        if ylow * yhigh <= 0.0 {
+            // Bisections of the interval with a sign change
+            let mut dx = xhigh - xlow;
+            for _ in 1..=NBIS {
+                dx *= 0.5;
+                let xmid = xlow + dx;
+                let ymid = ev_cheb(xmid, t, nd2);
+                if ylow * ymid <= 0.0 {
                     yhigh = ymid;
                 } else {
                     ylow = ymid;
                     xlow = xmid;
                 }
-                i += 1;
             }
-            if yhigh != ylow {
-                xmid = xlow + dx * ylow / (ylow - yhigh);
+            // Linear interpolation in the subinterval with the sign change
+            // (take care if yhigh = ylow = 0)
+            let mut xmid = if yhigh != ylow {
+                xlow + dx * ylow / (ylow - yhigh)
             } else {
-                xmid = xlow + dx;
-            }
-            *lsp.offset(nf as isize) = (acos(xmid as ::core::ffi::c_double) / PI) as Float;
+                xlow + dx
+            };
+            // New root position
+            lsp[nf] = xmid.acos() / PI;
             nf += 1;
+            // Search the next polynomial from the root just found; if both
+            // have a root there, start below it so as not to get stuck
             if xmid >= xroot {
                 xmid = xlow - dx;
             }
             xroot = xmid;
-            if t == ta {
-                t = tb;
-            } else {
-                t = ta;
-            }
+            on_tb = !on_tb;
+            t = if on_tb { &tb } else { &ta };
             xlow = xmid;
-            ylow = FNevChebP(xlow, t, nd2);
+            ylow = ev_cheb(xlow, t, nd2);
         }
     }
     if nf != LPCO {
-        printf(
-            b"\nWARNING: a2lsp failed to find all lsp nf=%d LPCO=%d\n\0" as *const u8
-                as *const ::core::ffi::c_char,
-            nf,
-            LPCO,
-        );
-        i = 0 as ::core::ffi::c_int;
-        while i < LPCO {
-            *lsp.offset(i as isize) = *old_lsp.offset(i as isize);
-            i += 1;
+        // Not all LPCO roots were found
+        // SAFETY: a valid C format string, whose two %d take the two ints
+        unsafe {
+            printf(
+                c"\nWARNING: a2lsp failed to find all lsp nf=%d LPCO=%d\n".as_ptr(),
+                nf as c_int,
+                LPCO as c_int,
+            );
         }
+        lsp[..LPCO].copy_from_slice(&old_lsp[..LPCO]);
     } else {
-        i = 0 as ::core::ffi::c_int;
-        while i < LPCO {
-            *old_lsp.offset(i as isize) = *lsp.offset(i as isize);
-            i += 1;
-        }
-    };
-}
-unsafe extern "C" fn FNevChebP(
-    mut x: Float,
-    mut c: *mut Float,
-    mut nd2: ::core::ffi::c_int,
-) -> Float {
-    let mut t: Float = 0.;
-    let mut b: [Float; 5] = [0.; 5];
-    let mut i: ::core::ffi::c_int = 0;
-    t = x * 2 as ::core::ffi::c_int as Float;
-    b[0 as ::core::ffi::c_int as usize] = *c.offset(nd2 as isize);
-    b[1 as ::core::ffi::c_int as usize] = *c.offset((nd2 - 1 as ::core::ffi::c_int) as isize)
-        + t * b[0 as ::core::ffi::c_int as usize];
-    i = 2 as ::core::ffi::c_int;
-    while i < nd2 {
-        b[i as usize] = *c.offset((nd2 - i) as isize) - b[(i - 2 as ::core::ffi::c_int) as usize]
-            + t * b[(i - 1 as ::core::ffi::c_int) as usize];
-        i += 1;
+        // The LSPs of the previous frame for the next call
+        old_lsp[..LPCO].copy_from_slice(&lsp[..LPCO]);
     }
-    return *c.offset(0 as ::core::ffi::c_int as isize)
-        - b[(nd2 - 2 as ::core::ffi::c_int) as usize]
-        + x * b[(nd2 - 1 as ::core::ffi::c_int) as usize];
+}
+
+/// The Chebyshev series with coefficients c[0..=nd2] at x
+fn ev_cheb(x: Float, c: &[Float], nd2: usize) -> Float {
+    let t = x * 2.0;
+    let mut b = [0.0; NAB];
+    b[0] = c[nd2];
+    b[1] = c[nd2 - 1] + t * b[0];
+    for i in 2..nd2 {
+        b[i] = c[nd2 - i] - b[i - 2] + t * b[i - 1];
+    }
+    c[0] - b[nd2 - 2] + x * b[nd2 - 1]
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `a2lsp`.
+///
+/// # Safety
+///
+/// `pc` must be valid for LPCO + 1 elements, `lsp` and `old_lsp` for LPCO.
+#[export_name = "a2lsp"]
+pub unsafe extern "C" fn c_a2lsp(pc: *mut Float, lsp: *mut Float, old_lsp: *mut Float) {
+    let n = LPCO as c_int;
+    a2lsp(slice(pc, n + 1), slice_mut(lsp, n), slice_mut(old_lsp, n));
 }

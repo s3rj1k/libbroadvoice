@@ -1,60 +1,50 @@
-extern "C" {
-    fn cos(__x: ::core::ffi::c_double) -> ::core::ffi::c_double;
-}
-pub type Float = ::core::ffi::c_double;
-pub const LPCO: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
-pub const PI: ::core::ffi::c_double = 3.14159265358979f64;
-#[no_mangle]
-pub unsafe extern "C" fn lsp2a(mut lsp: *mut Float, mut a: *mut Float) {
-    let mut c1: Float = 0.;
-    let mut c2: Float = 0.;
-    let mut p: [Float; 9] = [0.; 9];
-    let mut q: [Float; 9] = [0.; 9];
-    let mut orderd2: ::core::ffi::c_int = 0;
-    let mut n: ::core::ffi::c_int = 0;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut nor: ::core::ffi::c_int = 0;
-    orderd2 = LPCO / 2 as ::core::ffi::c_int;
-    i = 1 as ::core::ffi::c_int;
-    while i <= LPCO {
-        q[i as usize] = 0.0f64 as Float;
-        p[i as usize] = q[i as usize];
-        i += 1;
-    }
-    q[0 as ::core::ffi::c_int as usize] = 1.0f64 as Float;
-    p[0 as ::core::ffi::c_int as usize] = q[0 as ::core::ffi::c_int as usize];
-    n = 1 as ::core::ffi::c_int;
-    while n <= orderd2 {
-        nor = 2 as ::core::ffi::c_int * n;
-        c1 = (2.0f64
-            * cos(
-                PI * *lsp.offset((nor - 1 as ::core::ffi::c_int) as isize) as ::core::ffi::c_double
-            )) as Float;
-        c2 = (2.0f64
-            * cos(
-                PI * *lsp.offset((nor - 2 as ::core::ffi::c_int) as isize) as ::core::ffi::c_double
-            )) as Float;
-        i = nor;
-        while i >= 2 as ::core::ffi::c_int {
-            q[i as usize] += q[(i - 2 as ::core::ffi::c_int) as usize]
-                - c1 * q[(i - 1 as ::core::ffi::c_int) as usize];
-            p[i as usize] += p[(i - 2 as ::core::ffi::c_int) as usize]
-                - c2 * p[(i - 1 as ::core::ffi::c_int) as usize];
-            i -= 1;
+//! Ported from src/floating/common/lsp2a.c: LSP to LPC conversion.
+
+use super::bvcommon::LPCO;
+use super::typedef::Float;
+use crate::ffi::{slice, slice_mut};
+
+/// Maximum LPC order + 1
+const OR: usize = LPCO + 1;
+/// The C library's value of pi (not f64::consts::PI: the results depend on it)
+#[allow(clippy::approx_constant)]
+const PI: f64 = 3.14159265358979;
+
+/// The LPC coefficients `a` (LPCO + 1) of the LSP vector `lsp` (LPCO)
+pub fn lsp2a(lsp: &[Float], a: &mut [Float]) {
+    let mut p = [0.0; OR];
+    let mut q = [0.0; OR];
+    // The Q and P polynomials less the (1 +- z-1) (or (1 +- z-2)) factor
+    p[0] = 1.0;
+    q[0] = 1.0;
+    for n in 1..=LPCO / 2 {
+        let nor = 2 * n;
+        let c1 = 2.0 * (PI * lsp[nor - 1]).cos();
+        let c2 = 2.0 * (PI * lsp[nor - 2]).cos();
+        for i in (2..=nor).rev() {
+            q[i] += q[i - 2] - c1 * q[i - 1];
+            p[i] += p[i - 2] - c2 * p[i - 1];
         }
-        q[1 as ::core::ffi::c_int as usize] -= c1;
-        p[1 as ::core::ffi::c_int as usize] -= c2;
-        n += 1;
+        q[1] -= c1;
+        p[1] -= c2;
     }
-    *a.offset(0 as ::core::ffi::c_int as isize) = 1.0f64 as Float;
-    *a.offset(1 as ::core::ffi::c_int as isize) =
-        0.5f64 * (p[1 as ::core::ffi::c_int as usize] + q[1 as ::core::ffi::c_int as usize]);
-    i = 1 as ::core::ffi::c_int;
-    n = 2 as ::core::ffi::c_int;
-    while i < LPCO {
-        *a.offset(n as isize) =
-            0.5f64 * (p[i as usize] + p[n as usize] + q[n as usize] - q[i as usize]);
-        i += 1;
-        n += 1;
+    // The predictor coefficients
+    a[0] = 1.0;
+    a[1] = 0.5 * (p[1] + q[1]);
+    for i in 1..LPCO {
+        let n = i + 1;
+        a[n] = 0.5 * (p[i] + p[n] + q[n] - q[i]);
     }
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `lsp2a`.
+///
+/// # Safety
+///
+/// `lsp` must be valid for LPCO elements, `a` for LPCO + 1.
+#[export_name = "lsp2a"]
+pub unsafe extern "C" fn c_lsp2a(lsp: *mut Float, a: *mut Float) {
+    lsp2a(slice(lsp, LPCO as i32), slice_mut(a, LPCO as i32 + 1));
 }

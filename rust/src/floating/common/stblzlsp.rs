@@ -1,46 +1,79 @@
-pub type Float = ::core::ffi::c_double;
-pub const LSPMIN: ::core::ffi::c_double = 0.00150f64;
-pub const LSPMAX: ::core::ffi::c_double = 0.99775f64;
-pub const DLSPMIN: ::core::ffi::c_double = 0.01250f64;
-#[no_mangle]
-pub unsafe extern "C" fn stblz_lsp(mut lsp: *mut Float, mut order: ::core::ffi::c_int) {
-    let mut k: ::core::ffi::c_int = 0;
-    let mut i: ::core::ffi::c_int = 0;
-    let mut mintmp: Float = 0.;
-    let mut maxtmp: Float = 0.;
-    let mut a0: Float = 0.;
+//! Ported from src/floating/common/stblzlsp.c: LSP stabilization.
+
+use super::bvcommon::{DLSPMIN, LSPMAX, LSPMIN};
+use super::typedef::Float;
+use crate::ffi::slice_mut;
+use core::ffi::c_int;
+
+/// Put the LSP vector `lsp` in ascending order and impose the basic LSP
+/// properties (range and minimum spacing), to avoid unstable or marginally
+/// stable synthesis filters. An empty vector is left alone.
+pub fn stblz_lsp(lsp: &mut [Float]) {
+    let order = lsp.len();
+    if order == 0 {
+        return;
+    }
+    // Order the LSPs, the minimum stability requirement
     loop {
-        k = 0 as ::core::ffi::c_int;
-        i = 0 as ::core::ffi::c_int;
-        while i < order - 1 as ::core::ffi::c_int {
-            if *lsp.offset(i as isize) > *lsp.offset((i + 1 as ::core::ffi::c_int) as isize) {
-                a0 = *lsp.offset((i + 1 as ::core::ffi::c_int) as isize);
-                *lsp.offset((i + 1 as ::core::ffi::c_int) as isize) = *lsp.offset(i as isize);
-                *lsp.offset(i as isize) = a0;
-                k = 1 as ::core::ffi::c_int;
+        let mut reversed = false;
+        for i in 0..order - 1 {
+            if lsp[i] > lsp[i + 1] {
+                lsp.swap(i, i + 1);
+                reversed = true;
             }
-            i += 1;
         }
-        if !(k > 0 as ::core::ffi::c_int) {
+        if !reversed {
             break;
         }
     }
-    maxtmp =
-        (LSPMAX - (order - 1 as ::core::ffi::c_int) as ::core::ffi::c_double * DLSPMIN) as Float;
-    if *lsp.offset(0 as ::core::ffi::c_int as isize) < LSPMIN {
-        *lsp.offset(0 as ::core::ffi::c_int as isize) = LSPMIN as Float;
-    } else if *lsp.offset(0 as ::core::ffi::c_int as isize) > maxtmp {
-        *lsp.offset(0 as ::core::ffi::c_int as isize) = maxtmp;
+    // Impose the basic LSP properties
+    let mut maxtmp = LSPMAX - (order - 1) as Float * DLSPMIN;
+    if lsp[0] < LSPMIN {
+        lsp[0] = LSPMIN;
+    } else if lsp[0] > maxtmp {
+        lsp[0] = maxtmp;
     }
-    i = 0 as ::core::ffi::c_int;
-    while i < order - 1 as ::core::ffi::c_int {
-        mintmp = (*lsp.offset(i as isize) as ::core::ffi::c_double + DLSPMIN) as Float;
+    for i in 0..order - 1 {
+        // Lower and upper bound for lsp[i + 1]
+        let mintmp = lsp[i] + DLSPMIN;
         maxtmp += DLSPMIN;
-        if *lsp.offset((i + 1 as ::core::ffi::c_int) as isize) < mintmp {
-            *lsp.offset((i + 1 as ::core::ffi::c_int) as isize) = mintmp;
-        } else if *lsp.offset((i + 1 as ::core::ffi::c_int) as isize) > maxtmp {
-            *lsp.offset((i + 1 as ::core::ffi::c_int) as isize) = maxtmp;
+        // Minimum spacing to lsp[i]; the remaining LSPs must fit in the
+        // remaining space
+        if lsp[i + 1] < mintmp {
+            lsp[i + 1] = mintmp;
+        } else if lsp[i + 1] > maxtmp {
+            lsp[i + 1] = maxtmp;
         }
-        i += 1;
+    }
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `stblz_lsp`.
+///
+/// # Safety
+///
+/// `lsp` must be valid for `order` elements.
+#[export_name = "stblz_lsp"]
+pub unsafe extern "C" fn c_stblz_lsp(lsp: *mut Float, order: c_int) {
+    stblz_lsp(slice_mut(lsp, order));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::stblchck::stblchck;
+    use super::*;
+
+    #[test]
+    fn orders_and_spaces() {
+        let mut lsp = [0.5, 0.1, 0.1, -0.2, 1.5, 0.3, 0.31, 0.9];
+        assert!(!stblchck(&lsp));
+        stblz_lsp(&mut lsp);
+        assert!(stblchck(&lsp));
+        assert!(lsp[0] >= LSPMIN);
+        for k in 1..lsp.len() {
+            assert!(lsp[k] - lsp[k - 1] >= DLSPMIN - 1e-12, "{lsp:?}");
+        }
+        assert!(lsp[lsp.len() - 1] <= LSPMAX + 1e-12);
     }
 }

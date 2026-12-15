@@ -1,66 +1,89 @@
-pub type __int16_t = i16;
-pub type int16_t = __int16_t;
-pub type Float = ::core::ffi::c_double;
-#[no_mangle]
-pub unsafe extern "C" fn Fcopy(mut y: *mut Float, mut x: *mut Float, mut size: ::core::ffi::c_int) {
-    let mut yp: *mut Float = y;
-    let mut xp: *mut Float = x;
-    let mut n: ::core::ffi::c_int = size;
-    loop {
-        let fresh0 = n;
-        n = n - 1;
-        if !(fresh0 > 0 as ::core::ffi::c_int) {
-            break;
+//! Ported from src/floating/common/utility.c: vector copy, clear and
+//! conversion to 16-bit samples.
+
+use super::typedef::Float;
+use crate::ffi::{overlap, slice, slice_mut};
+use core::ffi::c_int;
+
+/// y = x (the lengths must be equal)
+pub fn fcopy(y: &mut [Float], x: &[Float]) {
+    y.copy_from_slice(x);
+}
+
+/// x = 0
+pub fn fzero(x: &mut [Float]) {
+    x.fill(0.0);
+}
+
+/// Round each value of `f` to the nearest 16-bit sample, saturating, into
+/// the same position of `s`
+pub fn f2s(s: &mut [i16], f: &[Float]) {
+    for (s, &f) in s.iter_mut().zip(f) {
+        let mut t = f;
+        // Rounding
+        if t >= 0.0 {
+            t += 0.5;
+        } else {
+            t -= 0.5;
         }
-        let fresh1 = xp;
-        xp = xp.offset(1);
-        let fresh2 = yp;
-        yp = yp.offset(1);
-        *fresh2 = *fresh1;
+        *s = if t > 32767.0 {
+            32767
+        } else if t < -32768.0 {
+            -32768
+        } else {
+            t as i16
+        };
     }
 }
-#[no_mangle]
-pub unsafe extern "C" fn Fzero(mut x: *mut Float, mut size: ::core::ffi::c_int) {
-    let mut xp: *mut Float = x;
-    let mut n: ::core::ffi::c_int = size;
-    loop {
-        let fresh3 = n;
-        n = n - 1;
-        if !(fresh3 > 0 as ::core::ffi::c_int) {
-            break;
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `Fcopy`.
+///
+/// # Safety
+///
+/// `y` and `x` must be valid for `size` elements.
+#[export_name = "Fcopy"]
+pub unsafe extern "C" fn c_fcopy(y: *mut Float, x: *mut Float, size: c_int) {
+    if overlap(y, x, size) {
+        // The C loop copies forwards, one element at a time
+        for i in 0..size.max(0) as usize {
+            *y.add(i) = *x.add(i);
         }
-        let fresh4 = xp;
-        xp = xp.offset(1);
-        *fresh4 = 0.0f64 as Float;
+    } else {
+        fcopy(slice_mut(y, size), slice(x, size));
     }
 }
-#[no_mangle]
-pub unsafe extern "C" fn F2s(mut s: *mut int16_t, mut f: *mut Float, mut size: ::core::ffi::c_int) {
-    let mut t: Float = 0.;
-    let mut v: int16_t = 0;
-    let mut sp: *mut int16_t = s;
-    let mut fp: *mut Float = f;
-    let mut i: ::core::ffi::c_int = 0;
-    i = 0 as ::core::ffi::c_int;
-    while i < size {
-        let fresh5 = fp;
-        fp = fp.offset(1);
-        t = *fresh5;
-        if t >= 0 as ::core::ffi::c_int as Float {
-            t += 0.5f64;
-        } else {
-            t -= 0.5f64;
-        }
-        if t > 32767.0f64 {
-            v = 32767 as int16_t;
-        } else if t < -32768.0f64 {
-            v = -(32768 as ::core::ffi::c_int) as int16_t;
-        } else {
-            v = t as int16_t;
-        }
-        let fresh6 = sp;
-        sp = sp.offset(1);
-        *fresh6 = v;
-        i += 1;
+
+/// The C library's `Fzero`.
+///
+/// # Safety
+///
+/// `x` must be valid for `size` elements.
+#[export_name = "Fzero"]
+pub unsafe extern "C" fn c_fzero(x: *mut Float, size: c_int) {
+    fzero(slice_mut(x, size));
+}
+
+/// The C library's `F2s`.
+///
+/// # Safety
+///
+/// `s` and `f` must be valid for `size` elements.
+#[export_name = "F2s"]
+pub unsafe extern "C" fn c_f2s(s: *mut i16, f: *mut Float, size: c_int) {
+    f2s(slice_mut(s, size), slice(f, size));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn f2s_rounds_and_saturates() {
+        let f = [0.4, 0.5, -0.5, -1.49, 32766.6, 40000.0, -40000.0, f64::NAN];
+        let mut s = [99; 8];
+        f2s(&mut s, &f);
+        assert_eq!(s, [0, 1, -1, -1, 32767, 32767, -32768, 0]);
     }
 }

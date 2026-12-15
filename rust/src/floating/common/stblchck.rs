@@ -1,22 +1,36 @@
-pub type Float = ::core::ffi::c_double;
-#[no_mangle]
-pub unsafe extern "C" fn stblchck(
-    mut x: *mut Float,
-    mut vdim: ::core::ffi::c_int,
-) -> ::core::ffi::c_int {
-    let mut k: ::core::ffi::c_int = 0;
-    let mut stbl: ::core::ffi::c_int = 0;
-    if *x.offset(0 as ::core::ffi::c_int as isize) < 0.0f64 {
-        stbl = 0 as ::core::ffi::c_int;
-    } else {
-        stbl = 1 as ::core::ffi::c_int;
-        k = 1 as ::core::ffi::c_int;
-        while k < vdim {
-            if *x.offset(k as isize) - *x.offset((k - 1 as ::core::ffi::c_int) as isize) < 0.0f64 {
-                stbl = 0 as ::core::ffi::c_int;
-            }
-            k += 1;
+//! Ported from src/floating/common/stblchck.c: LSP stability check.
+
+use super::typedef::Float;
+use crate::ffi::slice;
+use core::ffi::c_int;
+
+/// Whether the LSP vector `x` is stable: x[0] >= 0 and in ascending order.
+/// An empty vector is stable.
+pub fn stblchck(x: &[Float]) -> bool {
+    let Some(&x0) = x.first() else {
+        return true;
+    };
+    if x0 < 0.0 {
+        return false;
+    }
+    let mut stbl = true;
+    for k in 1..x.len() {
+        if x[k] - x[k - 1] < 0.0 {
+            stbl = false;
         }
     }
-    return stbl;
+    stbl
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `stblchck`.
+///
+/// # Safety
+///
+/// `x` must be valid for `vdim` elements, and at least one.
+#[export_name = "stblchck"]
+pub unsafe extern "C" fn c_stblchck(x: *mut Float, vdim: c_int) -> c_int {
+    // The C function reads x[0] whatever vdim is
+    stblchck(slice(x, vdim.max(1))) as c_int
 }

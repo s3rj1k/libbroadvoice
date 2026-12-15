@@ -7,18 +7,28 @@ library (`../src`) stays the reference: the Rust crate builds into a
 
 ## How it was made
 
-`src/` is the output of [c2rust](https://github.com/immunant/c2rust) 0.22.1
-for every C file of the library (`tools/transpile.sh`), one Rust module per
-C file. It is still the mechanical translation: `unsafe` code on raw
-pointers, with each exported C function a `#[no_mangle] pub unsafe extern
-"C" fn` and each table a `#[no_mangle] pub static` under its C name. The
-changes made to c2rust's output:
+`src/` started as the output of [c2rust](https://github.com/immunant/c2rust)
+0.22.1 for every C file of the library (`tools/transpile.sh`), one Rust
+module per C file: `unsafe` code on raw pointers, with each exported C
+function a `#[no_mangle] pub unsafe extern "C" fn` and each table a
+`#[no_mangle] pub static` under its C name. The changes made to c2rust's
+output:
 
 - `src/lib.rs` is c2rust's crate root without its `src` module wrapper, its
   nightly feature line (`raw_ref_op`, stable since Rust 1.82) and its
   toolchain pin: the crate builds with stable Rust.
 - The tables are immutable `static`s (c2rust made them `static mut`), so
   they are read-only data as in C.
+
+The modules are then rewritten by hand into safe Rust (see Next parts).
+Rewritten so far: `bitstream` and all of `floating/common` except the
+tables (`a2lsp`, `allpole`, `allzero`, `autocor`, `levdur`, `lsp2a`,
+`stblchck`, `stblzlsp`, `utility`, and the constants of `bvcommon.h` and
+`typedef.h`). Each has a safe function on slices (`apfilter`, `levinson`,
+`BitstreamState::put`, ...) with Rust unit tests, and a small
+`unsafe extern "C"` wrapper exported under the C name, which turns the C
+pointers and lengths into slices (`src/ffi.rs`) and calls it. The rest is
+still c2rust's output, which calls the wrappers through `extern "C"`.
 
 ## Usage
 
@@ -28,6 +38,7 @@ make check      # the C test suite against the release build
 make check-debug  # ...against the debug build (overflow checks on)
 make compare    # output must be byte-identical to the C library's
 make abi        # the .so must export exactly the C library's symbols
+cargo test --release  # the Rust unit tests of the rewritten modules
 make fetch-test-data  # the Broadcom reference vectors (into ../test-data)
 ```
 
@@ -57,7 +68,9 @@ docker run --rm -v "$PWD/..":/src -w /src/rust bv-rust make check
   `libbroadvoice.so.0`.
 
 Rust does not contract floating-point operations or reorder them, so the
-transpiled code computes exactly what the C code does.
+transpiled code computes exactly what the C code does. The rewritten code
+keeps the C order of every operation, the C value of pi and the C
+fallbacks (old coefficients when Levinson or a2lsp fail), so it does too.
 
 ## Next parts
 
@@ -66,8 +79,8 @@ Rust (slices instead of raw pointers, safe internal APIs), keeping its
 `extern "C"` entry points for the C ABI, with the tests above passing after
 each step:
 
-1. the shared routines (`floating/common`, `bitstream`), then the BV16 and
-   BV32 internals, leaf functions first;
+1. the shared routines (`floating/common`, `bitstream`: done), then the
+   BV16 and BV32 internals, leaf functions first;
 2. the codec states and the public API (`bv16_*`, `bv32_*`) as safe Rust
    types, with a thin C ABI layer;
 3. Rust tests and a Rust API next to the C one;

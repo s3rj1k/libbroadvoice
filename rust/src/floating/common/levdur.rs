@@ -1,98 +1,86 @@
-pub type Float = ::core::ffi::c_double;
-#[no_mangle]
-pub unsafe extern "C" fn Levinson(
-    mut r: *mut Float,
-    mut a: *mut Float,
-    mut old_a: *mut Float,
-    mut m: ::core::ffi::c_int,
-) {
-    let mut current_block: u64;
-    let mut alpha: Float = 0.;
-    let mut a0: Float = 0.;
-    let mut a1: Float = 0.;
-    let mut rc: Float = 0.;
-    let mut aip: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut aib: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut alp: *mut Float = ::core::ptr::null_mut::<Float>();
-    let mut mh: ::core::ffi::c_int = 0;
-    let mut minc: ::core::ffi::c_int = 0;
-    let mut ip: ::core::ffi::c_int = 0;
-    *a = 1.0f64 as Float;
-    if !(*r <= 0.0f64) {
-        rc = -*r.offset(1 as ::core::ffi::c_int as isize) / *r;
-        *a.offset(1 as ::core::ffi::c_int as isize) = rc;
-        alpha = *r + *r.offset(1 as ::core::ffi::c_int as isize) * rc;
-        if !(alpha <= 0.0f64) {
-            minc = 2 as ::core::ffi::c_int;
-            loop {
-                if !(minc <= m) {
-                    current_block = 14401909646449704462;
-                    break;
-                }
-                a0 = 0.0f64 as Float;
-                aip = a;
-                aib = r.offset(minc as isize);
-                ip = 0 as ::core::ffi::c_int;
-                while ip <= minc - 1 as ::core::ffi::c_int {
-                    let fresh0 = aib;
-                    aib = aib.offset(-1);
-                    let fresh1 = aip;
-                    aip = aip.offset(1);
-                    a0 = a0 + *fresh0 * *fresh1;
-                    ip += 1;
-                }
-                rc = -a0 / alpha;
-                mh = minc / 2 as ::core::ffi::c_int;
-                aip = a.offset(1 as ::core::ffi::c_int as isize);
-                aib = a
-                    .offset(minc as isize)
-                    .offset(-(1 as ::core::ffi::c_int as isize));
-                ip = 1 as ::core::ffi::c_int;
-                while ip <= mh {
-                    a1 = *aip + rc * *aib;
-                    *aib = *aib + rc * *aip;
-                    aib = aib.offset(-1);
-                    let fresh2 = aip;
-                    aip = aip.offset(1);
-                    *fresh2 = a1;
-                    ip += 1;
-                }
-                *a.offset(minc as isize) = rc;
-                alpha = alpha + rc * a0;
-                if alpha <= 0.0f64 {
-                    current_block = 9167406298134437679;
-                    break;
-                }
-                minc += 1;
+//! Ported from src/floating/common/levdur.c: Levinson-Durbin recursion.
+
+use super::typedef::Float;
+use crate::ffi::{slice, slice_mut};
+use core::ffi::c_int;
+
+/// The LPC coefficients `a` of order m = `a.len() - 1` (m >= 1) from the
+/// autocorrelations `r` (m + 1 values), by Levinson-Durbin recursion.
+///
+/// If the recursion is ill-conditioned, `a` is set to `old_a`, the
+/// coefficients of the previous frame; otherwise `old_a` is set to `a`.
+pub fn levinson(r: &[Float], a: &mut [Float], old_a: &mut [Float]) {
+    let m = a.len() - 1;
+    a[0] = 1.0;
+    'ill_conditioned: {
+        if r[0] <= 0.0 {
+            break 'ill_conditioned;
+        }
+        // Start Durbin's recursion
+        let mut rc = -r[1] / r[0];
+        a[1] = rc;
+        let mut alpha = r[0] + r[1] * rc;
+        if alpha <= 0.0 {
+            break 'ill_conditioned;
+        }
+        for minc in 2..=m {
+            let mut a0 = 0.0;
+            for ip in 0..minc {
+                a0 += r[minc - ip] * a[ip];
             }
-            match current_block {
-                9167406298134437679 => {}
-                _ => {
-                    aip = a;
-                    alp = old_a;
-                    ip = 0 as ::core::ffi::c_int;
-                    while ip <= m {
-                        let fresh3 = aip;
-                        aip = aip.offset(1);
-                        let fresh4 = alp;
-                        alp = alp.offset(1);
-                        *fresh4 = *fresh3;
-                        ip += 1;
-                    }
-                    return;
-                }
+            rc = -a0 / alpha;
+            for ip in 1..=minc / 2 {
+                let (i, j) = (ip, minc - ip);
+                let a1 = a[i] + rc * a[j];
+                a[j] += rc * a[i];
+                a[i] = a1;
+            }
+            a[minc] = rc;
+            alpha += rc * a0;
+            if alpha <= 0.0 {
+                break 'ill_conditioned;
             }
         }
+        old_a[..=m].copy_from_slice(&a[..=m]);
+        return;
     }
-    aip = a;
-    alp = old_a;
-    ip = 0 as ::core::ffi::c_int;
-    while ip <= m {
-        let fresh5 = alp;
-        alp = alp.offset(1);
-        let fresh6 = aip;
-        aip = aip.offset(1);
-        *fresh6 = *fresh5;
-        ip += 1;
+    a[..=m].copy_from_slice(&old_a[..=m]);
+}
+
+// ---- C ABI -----------------------------------------------------------------
+
+/// The C library's `Levinson`.
+///
+/// # Safety
+///
+/// `r`, `a` and `old_a` must be valid for `m + 1` elements, `m >= 1`.
+#[export_name = "Levinson"]
+pub unsafe extern "C" fn c_levinson(r: *mut Float, a: *mut Float, old_a: *mut Float, m: c_int) {
+    levinson(
+        slice(r, m + 1),
+        slice_mut(a, m + 1),
+        slice_mut(old_a, m + 1),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_order() {
+        let r = [2.0, 1.0];
+        let (mut a, mut old) = ([0.0; 2], [9.0; 2]);
+        levinson(&r, &mut a, &mut old);
+        assert_eq!(a, [1.0, -0.5]);
+        assert_eq!(old, a);
+    }
+
+    #[test]
+    fn ill_conditioned_keeps_the_old_coefficients() {
+        let r = [0.0, 1.0, 0.5];
+        let (mut a, mut old) = ([0.0; 3], [1.0, 0.25, -0.125]);
+        levinson(&r, &mut a, &mut old);
+        assert_eq!(a, [1.0, 0.25, -0.125]);
     }
 }
